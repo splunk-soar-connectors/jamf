@@ -1,108 +1,66 @@
-# JAMF
+# Jamf SOAR Connector for Splunk
 
-Publisher: Splunk Community <br>
-Connector Version: 1.0.0 <br>
-Product Vendor: jamf <br>
-Product Name: jamf <br>
-Minimum Product Version: 4.9.39220
+Take action on Apple devices from inside Splunk SOAR. This connector wraps the Jamf Pro API as standard SOAR actions — look up a device, lock it, add it to a group, run MDM commands, wipe it — so your playbooks can respond to a threat on a Mac, iPhone, or iPad without an analyst ever leaving Splunk.
 
-JAMF is a comprehensive enterprise management software for the Apple platform, simplifying IT management for Mac, iPad, iPhone, and Apple TV
+- **App name** Jamf Pro 
+- **Version** 2.0.0 
+- **Publisher** Jamf
+- **Requirements** Splunk SOAR (Cloud or On-prem), 7.0.0+, Jamf Pro 11.30 or later, reached through the Jamf Platform API Gateway with a Jamf Account integration
 
-### Configuration variables
+## Documentation
 
-This table lists the configuration variables required to operate JAMF. These variables are specified when configuring a jamf asset in Splunk SOAR.
+- **[Installation](docs/installation.md)** — install the app in SOAR and configure a Jamf asset
+- **[Configuring Jamf API Access](docs/configuring-jamf-api-access.md)** — create the Jamf Account integration and grant least-privilege capabilities
+- **[Actions](docs/actions.md)** — the full catalogue of 32 actions, grouped by category
+- **[Using the playbooks](docs/using-the-playbooks.md)** — the companion incident-response templates and the safety model
+- **[Troubleshooting](docs/troubleshooting.md)** — common errors and how to fix them
 
-VARIABLE | REQUIRED | TYPE | DESCRIPTION
--------- | -------- | ---- | -----------
-**base_url** | required | string | URL to connect to Jamf service |
-**username** | optional | string | Username, LDAP, or local |
-**password** | optional | password | Password |
-**verify_server_cert** | optional | boolean | Verify server SSL certificate |
+## Quick Start
 
-### Supported Actions
+1. Install the app in Splunk SOAR (**Apps → Install App**, or from Splunkbase).
+1. In Jamf Account, create an integration (Tenant scope) with the capabilities for the actions you'll use — see [Configuring Jamf API access](docs/configuring-jamf-api-access.md).
+1. In SOAR, configure a **Jamf Pro** asset with the integration's region, your Tenant ID and the Client ID + secret, and run **Test Connectivity**.
+1. Chain the actions in a playbook — or start from the [playbook templates](https://github.com/Jamf-Concepts/jamf-splunk-soar-playbooks).
 
-[test connectivity](#action-test-connectivity) - Validate the asset configuration for connectivity using supplied configuration <br>
-[get system info](#action-get-system-info) - Get information about an endpoint <br>
-[get user](#action-get-user) - Get information about a user
+## What It Can Do at a Glance
 
-## action: 'test connectivity'
+- **Investigate (15)** — resolve a device by ID, serial, name, username, or MAC; list the fleet; read group membership and members, installed apps, configuration profiles, extension attributes, local accounts, compliance status, Lost Mode location, and the FileVault recovery key.
+- **Contain (8)** — lock, enable Lost Mode, clear passcode, restart, shut down, set Recovery Lock, add to a static group, and (destructive) wipe.
+- **Correct (6)** — update inventory, redeploy the management framework, send a blank push, flush MDM commands, update an extension attribute, disable Lost Mode.
+- **Generic / Test (3)** — remove from a static group, send a custom MDM command, test connectivity.
 
-Validate the asset configuration for connectivity using supplied configuration
+> **Turned off in this version:** send custom MDM command. It fails with a clear message and sends nothing. Use the Jamf Pro console for custom commands.
 
-Type: **test** <br>
-Read only: **True**
+> **MDM commands are queued, not instant.** Actions like restart and wipe may initially report as *queued* with a tracking UUID in the Jamf Pro console. Jamf Pro processes queued commands and sends a push notification to Apple. A device will receive the pending command notification only when it's online. The connector never reports "done" for a command Jamf has only accepted, but which has not yet been delivered to the device. 
 
-#### Action Parameters
+## Connectivity
 
-No parameters are required for this action
+| Transport | Port | Service |
+|-----------|------|---------|
+| HTTPS | 443 | API calls to the Jamf Platform API Gateway (`https://{region}.api.jamfcloud.com`), which serves the Jamf Pro API, the Jamf Pro Classic API and the Platform device APIs |
 
-#### Action Output
+## Help and Feedback
 
-No Output
+We appreciate your feedback. Please contact us via [GitHub Issues](https://github.com/splunk-soar-connectors/jamf/issues).
 
-## action: 'get system info'
+Please see [SECURITY.md](https://github.com/splunk-soar-connectors/jamf/blob/main/SECURITY.md) if you have a software vulnerability to report. 
 
-Get information about an endpoint
+You can also join a community of Apple/Splunk admins on [MacAdmins Slack's](https://macadmins.slack.com) #splunk channel.
 
-Type: **investigate** <br>
-Read only: **True**
+## Dependencies
 
-#### Action Parameters
+This project uses the following third-party/non-built-in library:
 
-PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
---------- | -------- | ----------- | ---- | --------
-**id** | required | Computer ID to filter by | numeric | |
+| Library | License | Repository | Purpose |
+|---------|---------|------------|---------|
+| requests | [Apache-2.0](https://github.com/psf/requests/blob/main/LICENSE) | [psf/requests](https://github.com/psf/requests) | HTTP client for calling the Jamf Platform API Gateway |
 
-#### Action Output
+## Terms of Use
 
-DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
---------- | ---- | -------- | --------------
-action_result.parameter.id | numeric | | |
-action_result.data | string | | |
-action_result.status | string | | success failed |
-action_result.message | string | | |
-action_result.summary | string | | |
-summary.total_objects | numeric | | 1 |
-summary.total_objects_successful | numeric | | 1 |
+This project is licensed under the [MIT License](LICENSE).
 
-## action: 'get user'
+Information about software components used in this project may be found in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Get information about a user
+Please see [Jamf's Privacy Policy](https://www.jamf.com/trust-center/privacy/privacy-policy/) for information on how we handle your data.
 
-Type: **investigate** <br>
-Read only: **True**
-
-#### Action Parameters
-
-PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
---------- | -------- | ----------- | ---- | --------
-**username** | required | Username to filter by | string | `user name` |
-
-#### Action Output
-
-DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
---------- | ---- | -------- | --------------
-action_result.parameter.username | string | `user name` | |
-action_result.data | string | | |
-action_result.status | string | | success failed |
-action_result.message | string | | |
-action_result.summary | string | | |
-summary.total_objects | numeric | | 1 |
-summary.total_objects_successful | numeric | | 1 |
-
-______________________________________________________________________
-
-Auto-generated Splunk SOAR Connector documentation.
-
-Copyright 2026 Splunk Inc.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing,
-software distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and limitations under the License.
+Copyright 2026, Jamf Software LLC
