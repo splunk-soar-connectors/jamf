@@ -1,0 +1,110 @@
+{% extends 'widgets/widget_template.html' %}
+{% load custom_template %}
+{% block custom_title_prop %}
+  {% if title_logo %}
+    style="background-size: auto 60%; background-position: 50%; background-repeat: no-repeat; background-image: url('/app_resource/{{ title_logo }}');"
+  {% endif %}
+{% endblock %}
+{% block title1 %}{{ title1 }}{% endblock %}
+{% block title2 %}{{ title2 }}{% endblock %}
+{% block custom_tools %}{% endblock %}
+{% block widget_content %}
+  <!-- File: jamf_display_devices.html
+  Copyright (c) 2026 Jamf Software, LLC
+  -->
+  <style>
+    .jamf-view .jamf-table { width: 100%; font-size: 12px; border: 1px solid; }
+    .jamf-view .jamf-table th { text-transform: uppercase; font-weight: normal; padding: 5px; border: 1px solid; }
+    .jamf-view .jamf-table td { padding: 5px; border: 1px solid; }
+    .jamf-view .jamf-empty { padding: 10px 0; font-size: 13px; }
+    .jamf-view .jamf-error { color: #FF677B; }
+    .jamf-view .jamf-muted { opacity: 0.6; }
+  </style>
+  <div class="jamf-view" style="overflow: auto; width: 100%; height: 100%; padding-left: 10px; padding-right: 10px">
+    {% for result in results %}
+      {% if not result.data %}
+        <p class="jamf-empty{% if not result.succeeded %} jamf-error{% endif %}">{{ result.message|default:"No devices found." }}</p>
+      {% else %}
+        <table class="jamf-table datatable">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Type</th>
+              <th>Jamf ID</th>
+              <th>Serial</th>
+              <th>User</th>
+              <th>MAC address</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for device in result.data %}
+              <tr>
+                <td>
+                  {% if device.general.name %}
+                    <a href="javascript:;"
+                       onclick="context_menu(this, [{'contains': ['host name'], 'value': '{{ device.general.name|escapejs }}' }], 0, {{ container.id }}, null, false);">
+                      {{ device.general.name }}&nbsp;<span class="fa fa-caret-down" style="font-size: smaller;"></span>
+                    </a>
+                  {% else %}<span class="jamf-muted">—</span>{% endif %}
+                </td>
+                <td>{{ device.type|default:"—" }}</td>
+                <td>
+                  {% if device.id %}
+                    <a href="javascript:;"
+                       onclick="context_menu(this, [{'contains': ['jamf device id'], 'value': '{{ device.id|escapejs }}' }], 0, {{ container.id }}, null, false);">
+                      {{ device.id }}&nbsp;<span class="fa fa-caret-down" style="font-size: smaller;"></span>
+                    </a>
+                  {% else %}<span class="jamf-muted">—</span>{% endif %}
+                </td>
+                <td>
+                  {% if device.serial_number %}
+                    <a href="javascript:;"
+                       onclick="context_menu(this, [{'contains': ['jamf serial'], 'value': '{{ device.serial_number|escapejs }}' }], 0, {{ container.id }}, null, false);">
+                      {{ device.serial_number }}&nbsp;<span class="fa fa-caret-down" style="font-size: smaller;"></span>
+                    </a>
+                  {% else %}<span class="jamf-muted">—</span>{% endif %}
+                </td>
+                <td>
+                  {% if device.username %}
+                    <a href="javascript:;"
+                       onclick="context_menu(this, [{'contains': ['user name'], 'value': '{{ device.username|escapejs }}' }], 0, {{ container.id }}, null, false);">
+                      {{ device.username }}&nbsp;<span class="fa fa-caret-down" style="font-size: smaller;"></span>
+                    </a>
+                  {% else %}<span class="jamf-muted">Not assigned</span>{% endif %}
+                </td>
+                <td>
+                  {% if device.mac_address %}
+                    <a href="javascript:;"
+                       onclick="context_menu(this, [{'contains': ['mac address'], 'value': '{{ device.mac_address|escapejs }}' }], 0, {{ container.id }}, null, false);">
+                      {{ device.mac_address }}&nbsp;<span class="fa fa-caret-down" style="font-size: smaller;"></span>
+                    </a>
+                  {% else %}<span class="jamf-muted">—</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="jamf-empty">{{ result.message }}</p>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <script>
+    $.extend(true, $.fn.dataTable.defaults, {
+        "searching": false,
+        "bLengthChange": false,
+        "ordering": true,
+        "language": {"paginate": {"previous": "<i class='fa fa-angle-left fa-lg'></i>", "next": "<i class='fa fa-angle-right fa-lg'></i>"}},
+        "dom": '<"top">rt<"bottom"p><"clear">',
+        drawCallback: function(settings) {
+            var pagination = $(this).closest('.dataTables_wrapper').find('.dataTables_paginate');
+            pagination.toggle(this.api().page.info().pages > 1);
+        }
+    });
+    $.fn.DataTable.ext.pager.numbers_length = 5;
+    $('.jamf-view .datatable').each(function () {
+        if (!$.fn.DataTable.isDataTable(this)) {
+            $(this).DataTable({order: []});
+        }
+    });
+  </script>
+{% endblock %}

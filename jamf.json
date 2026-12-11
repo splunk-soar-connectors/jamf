@@ -1,151 +1,3655 @@
 {
     "appid": "f3c23540-5606-4e6e-86a0-717faf0aa403",
-    "name": "JAMF",
-    "description": "JAMF is a comprehensive enterprise management software for the Apple platform, simplifying IT management for Mac, iPad, iPhone, and Apple TV",
+    "name": "Jamf Pro",
+    "description": "Take action on Apple devices managed by Jamf Pro (lock, wipe, group membership, inventory, MDM commands) from inside Splunk SOAR playbooks.",
     "type": "endpoint",
-    "product_vendor": "jamf",
+    "product_vendor": "Jamf",
+    "product_name": "Jamf Pro",
+    "product_version_regex": ".*",
+    "publisher": "Jamf",
+    "license": "Copyright (c) 2026 Jamf Software, LLC",
+    "main_module": "jamf_connector.py",
+    "app_version": "2.0.0",
+    "utctime_updated": "2026-06-09T00:00:00.000000Z",
+    "package_name": "jamfpro",
+    "min_phantom_version": "7.0.0",
+    "python_version": "3.13",
+    "fips_compliant": true,
+    "latest_tested_versions": [
+        "Jamf Pro 11.31.1, September 2026"
+    ],
+    "contributors": [
+        {
+            "name": "Jamf"
+        }
+    ],
     "logo": "logo_jamf.svg",
     "logo_dark": "logo_jamf_dark.svg",
-    "product_name": "jamf",
-    "python_version": "3.9, 3.13",
-    "product_version_regex": ".*",
-    "publisher": "Splunk Community",
-    "license": "Copyright (c) 2021-2026 Splunk Inc.",
-    "app_version": "1.0.0",
-    "utctime_updated": "2026-08-04T00:11:01.601826Z",
-    "package_name": "phantom_jamf",
-    "main_module": "jamf_connector.py",
-    "min_phantom_version": "4.9.39220",
-    "app_wizard_version": "1.0.0",
     "configuration": {
-        "base_url": {
-            "description": "URL to connect to Jamf service",
+        "region": {
+            "description": "Jamf Platform API Gateway region: us, eu or apac. Must match the region the Jamf Account integration was created in.",
             "data_type": "string",
+            "value_list": ["us", "eu", "apac"],
             "required": true,
             "order": 0
         },
-        "username": {
-            "description": "Username, LDAP, or local",
+        "tenant_id": {
+            "description": "Jamf Pro tenant ID (UUID), sent as the X-Tenant-Id header on every request",
             "data_type": "string",
+            "required": true,
             "order": 1
         },
-        "password": {
-            "description": "Password",
-            "data_type": "password",
+        "credential_id": {
+            "description": "Client ID of the Jamf Account integration (Tenant scope)",
+            "data_type": "string",
+            "required": true,
             "order": 2
         },
-        "verify_server_cert": {
-            "description": "Verify server SSL certificate",
-            "data_type": "boolean",
-            "default": true,
+        "credential_secret": {
+            "description": "Client secret of the Jamf Account integration",
+            "data_type": "password",
+            "required": true,
             "order": 3
+        },
+        "token_handling": {
+            "description": "Token handling: reuse (cache & reuse across actions, default) or per_action (fresh token per action)",
+            "data_type": "string",
+            "value_list": ["reuse", "per_action"],
+            "default": "reuse",
+            "order": 4
         }
     },
     "actions": [
         {
             "action": "test connectivity",
-            "description": "Validate the asset configuration for connectivity using supplied configuration",
-            "type": "test",
             "identifier": "test_connectivity",
+            "description": "Validate the asset configuration by acquiring an access token and performing a lightweight authenticated read against Jamf Pro",
+            "verbose": "Confirms the region, tenant ID and integration credentials, network reachability, and the token-handling mode by requesting an access token from the Jamf Platform API Gateway and calling the Jamf Pro version endpoint.",
+            "type": "test",
             "read_only": true,
             "parameters": {},
             "output": [],
             "versions": "EQ(*)"
         },
         {
-            "action": "get system info",
-            "description": "Get information about an endpoint",
+            "action": "get device by name",
+            "identifier": "get_device_by_name",
+            "description": "Look up a managed device (macOS or mobile) by its device name / hostname and return its Jamf Pro inventory record",
+            "verbose": "Resolves a device name / hostname to its Jamf Pro inventory record(s). Searches both computers (Pro v4 inventory) and mobile devices (Pro v2). Device names are not guaranteed unique, so every match is returned. If nothing matches AND a platform could not be searched (a missing devices:read capability, or a Jamf Pro older than 11.30 for the computer search), the action FAILS as inconclusive rather than reporting 'no device found' - a negative it cannot prove. The returned Jamf device id chains into containment and remediation actions.",
             "type": "investigate",
-            "identifier": "get_system_info",
             "read_only": true,
             "parameters": {
-                "id": {
-                    "description": "Computer ID to filter by",
+                "device_name": {
+                    "description": "Device name / hostname to look up",
+                    "data_type": "string",
+                    "contains": ["host name"],
+                    "required": true,
+                    "primary": true,
+                    "order": 0
+                }
+            },
+            "output": [
+                {"data_path": "action_result.parameter.device_name", "data_type": "string", "contains": ["host name"], "example_values": ["MacBook-Pro-001"]},
+                {"data_path": "action_result.data.*.id", "data_type": "string", "contains": ["jamf device id"], "column_name": "Jamf ID", "column_order": 0, "example_values": ["234"]},
+                {"data_path": "action_result.data.*.type", "data_type": "string", "column_name": "Type", "column_order": 1, "example_values": ["computer", "mobile"]},
+                {"data_path": "action_result.data.*.general.name", "data_type": "string", "contains": ["host name"], "column_name": "Name", "column_order": 2, "example_values": ["MacBook-Pro-001"]},
+                {"data_path": "action_result.data.*.serial_number", "data_type": "string", "contains": ["jamf serial"], "example_values": ["C02ABC123XYZ"]},
+                {"data_path": "action_result.data.*.mac_address", "data_type": "string", "contains": ["mac address"], "example_values": ["3C:22:FB:11:22:33"]},
+                {"data_path": "action_result.data.*.management_id", "data_type": "string", "contains": ["jamf management id"], "example_values": ["73226fb6-61df-4c10-9552-eb9bc353d507"]},
+                {"data_path": "action_result.data.*.username", "data_type": "string", "contains": ["user name"], "column_name": "User", "column_order": 3, "example_values": ["jdoe"]},
+                {"data_path": "action_result.data.*.email", "data_type": "string", "contains": ["email"], "example_values": ["jdoe@example.com"]},
+                {"data_path": "action_result.data.*.udid", "data_type": "string", "example_values": ["EBBFENNL-AABB-CCDD-EEFF-001122334455"]},
+                {"data_path": "action_result.status", "data_type": "string", "example_values": ["success", "failed"]},
+                {"data_path": "action_result.message", "data_type": "string", "example_values": ["Retrieved 1 device(s) matching name 'MacBook-Pro-001'"]},
+                {"data_path": "action_result.summary.total", "data_type": "numeric", "example_values": [1]},
+                {"data_path": "action_result.summary.skipped", "data_type": "string", "example_values": ["mobile devices: HTTP 403 - read mobile devices privilege required"]}
+            ],
+            "render": {
+                "type": "custom",
+                "view": "jamf_view.display_devices",
+                "title": "Devices",
+                "width": 10,
+                "height": 5
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get device by username",
+            "identifier": "get_device_by_username",
+            "description": "Find the managed device(s) (macOS or mobile) assigned to a given user and return their Jamf Pro inventory records",
+            "verbose": "Resolves an assigned username to every Jamf Pro device record for that user. Searches computers (Pro v4 inventory, userAndLocation.username) and mobile devices (Pro v2 mobile-devices/detail, username) with an exact, case-insensitive match, returning all matches so a person-centric alert (compromised user / IdP breach) can contain every device the user holds. Returns the same normalized record shape as the other device-lookup actions. If nothing matches AND a platform could not be searched (a missing devices:read capability, or a Jamf Pro older than 11.30 for the computer search), the action FAILS as inconclusive rather than reporting 'no device found' - a negative it cannot prove.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "username": {
+                    "description": "Assigned user (Jamf username) to look up",
+                    "data_type": "string",
+                    "contains": ["user name"],
+                    "required": true,
+                    "primary": true,
+                    "order": 0
+                }
+            },
+            "output": [
+                {"data_path": "action_result.parameter.username", "data_type": "string", "contains": ["user name"], "example_values": ["jdoe"]},
+                {"data_path": "action_result.data.*.id", "data_type": "string", "contains": ["jamf device id"], "column_name": "Jamf ID", "column_order": 0, "example_values": ["234"]},
+                {"data_path": "action_result.data.*.type", "data_type": "string", "column_name": "Type", "column_order": 1, "example_values": ["computer", "mobile"]},
+                {"data_path": "action_result.data.*.general.name", "data_type": "string", "contains": ["host name"], "column_name": "Name", "column_order": 2, "example_values": ["MacBook-Pro-001"]},
+                {"data_path": "action_result.data.*.serial_number", "data_type": "string", "contains": ["jamf serial"], "example_values": ["C02ABC123XYZ"]},
+                {"data_path": "action_result.data.*.mac_address", "data_type": "string", "contains": ["mac address"], "example_values": ["3C:22:FB:11:22:33"]},
+                {"data_path": "action_result.data.*.management_id", "data_type": "string", "contains": ["jamf management id"], "example_values": ["73226fb6-61df-4c10-9552-eb9bc353d507"]},
+                {"data_path": "action_result.data.*.username", "data_type": "string", "contains": ["user name"], "column_name": "User", "column_order": 3, "example_values": ["jdoe"]},
+                {"data_path": "action_result.data.*.email", "data_type": "string", "contains": ["email"], "example_values": ["jdoe@example.com"]},
+                {"data_path": "action_result.data.*.udid", "data_type": "string", "example_values": ["EBBFENNL-AABB-CCDD-EEFF-001122334455"]},
+                {"data_path": "action_result.status", "data_type": "string", "example_values": ["success", "failed"]},
+                {"data_path": "action_result.message", "data_type": "string", "example_values": ["Retrieved 2 device(s) assigned to user 'jdoe'"]},
+                {"data_path": "action_result.summary.total", "data_type": "numeric", "example_values": [2]},
+                {"data_path": "action_result.summary.skipped", "data_type": "string", "example_values": ["mobile devices: HTTP 403 - read mobile devices privilege required"]}
+            ],
+            "render": {
+                "type": "custom",
+                "view": "jamf_view.display_devices",
+                "title": "Devices",
+                "width": 10,
+                "height": 5
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get device",
+            "identifier": "get_device",
+            "description": "Look up a single managed device (macOS computer or mobile device) by its Jamf Pro ID and return a normalized inventory record",
+            "verbose": "Foundational enrichment action. Given a Jamf Pro device ID and a device type, retrieves the device's inventory record and returns a normalized record with the identifiers downstream playbook blocks need - including the device's managementId (the UUID that MDM-command actions target, not the integer Jamf ID). Computers and mobile devices are queried on separate Jamf Pro endpoints; set device_type accordingly.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "column_name": "Jamf ID",
+                    "column_order": 0,
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.type",
+                    "data_type": "string",
+                    "column_name": "Type",
+                    "column_order": 1,
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.general.name",
+                    "data_type": "string",
+                    "contains": ["host name"],
+                    "column_name": "Name",
+                    "column_order": 2,
+                    "example_values": ["MacBook-Pro-001"]
+                },
+                {
+                    "data_path": "action_result.data.*.serial_number",
+                    "data_type": "string",
+                    "contains": ["jamf serial"],
+                    "column_name": "Serial",
+                    "column_order": 3,
+                    "example_values": ["C02ABC123XYZ"]
+                },
+                {
+                    "data_path": "action_result.data.*.username",
+                    "data_type": "string",
+                    "contains": ["user name"],
+                    "column_name": "User",
+                    "column_order": 4,
+                    "example_values": ["jdoe"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["73226fb6-61df-4c10-9552-eb9bc353d507"]
+                },
+                {
+                    "data_path": "action_result.data.*.mac_address",
+                    "data_type": "string",
+                    "contains": ["mac address"],
+                    "example_values": ["3C:22:FB:11:22:33"]
+                },
+                {
+                    "data_path": "action_result.data.*.udid",
+                    "data_type": "string",
+                    "example_values": ["EBBFENNL-AABB-CCDD-EEFF-001122334455"]
+                },
+                {
+                    "data_path": "action_result.data.*.email",
+                    "data_type": "string",
+                    "contains": ["email"],
+                    "example_values": ["jdoe@example.com"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 5,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Device retrieved"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
                     "data_type": "numeric",
+                    "example_values": [1]
+                }
+            ],
+            "render": {
+                "type": "custom",
+                "view": "jamf_view.display_devices",
+                "title": "Device",
+                "width": 10,
+                "height": 5
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get device by serial",
+            "identifier": "get_device_by_serial",
+            "description": "Look up managed device(s) by hardware serial number (macOS computer or mobile device) and return normalized inventory records",
+            "verbose": "Resolves a serial number to its Jamf Pro device record(s) and returns the same normalized shape as 'get device' - including managementId for Phase 2 MDM commands. Searches computer inventory (Pro v4) and, best-effort, mobile devices - a mobile search that fails is logged in summary.skipped rather than aborting the computer search. BUT if nothing matches AND a platform could not be searched, the action FAILS as inconclusive rather than reporting 'no device found': a serial lookup often gates containment, so an unprovable negative must not read as 'this device is not managed'. A match is still returned successfully even when one platform was unavailable. Serials are unique per device, so this is normally a single match; any extras are returned too.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "serial_number": {
+                    "description": "Hardware serial number to look up (e.g. C02ABC123XYZ)",
+                    "data_type": "string",
+                    "contains": ["jamf serial"],
+                    "primary": true,
                     "required": true,
                     "order": 0
                 }
             },
             "output": [
                 {
-                    "data_path": "action_result.parameter.id",
-                    "data_type": "numeric",
-                    "column_name": "ID",
-                    "column_order": 0
+                    "data_path": "action_result.parameter.serial_number",
+                    "data_type": "string",
+                    "contains": ["jamf serial"],
+                    "example_values": ["C02ABC123XYZ"]
                 },
                 {
-                    "data_path": "action_result.data",
-                    "data_type": "string"
+                    "data_path": "action_result.data.*.id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "column_name": "Jamf ID",
+                    "column_order": 0,
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.type",
+                    "data_type": "string",
+                    "column_name": "Type",
+                    "column_order": 1,
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.general.name",
+                    "data_type": "string",
+                    "contains": ["host name"],
+                    "column_name": "Name",
+                    "column_order": 2,
+                    "example_values": ["MacBook-Pro-001"]
+                },
+                {
+                    "data_path": "action_result.data.*.serial_number",
+                    "data_type": "string",
+                    "contains": ["jamf serial"],
+                    "column_name": "Serial",
+                    "column_order": 3,
+                    "example_values": ["C02ABC123XYZ"]
+                },
+                {
+                    "data_path": "action_result.data.*.username",
+                    "data_type": "string",
+                    "contains": ["user name"],
+                    "column_name": "User",
+                    "column_order": 4,
+                    "example_values": ["jdoe"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["73226fb6-61df-4c10-9552-eb9bc353d507"]
+                },
+                {
+                    "data_path": "action_result.data.*.mac_address",
+                    "data_type": "string",
+                    "contains": ["mac address"],
+                    "example_values": ["3C:22:FB:11:22:33"]
+                },
+                {
+                    "data_path": "action_result.data.*.udid",
+                    "data_type": "string",
+                    "example_values": ["EBBFENNL-AABB-CCDD-EEFF-001122334455"]
+                },
+                {
+                    "data_path": "action_result.data.*.email",
+                    "data_type": "string",
+                    "contains": ["email"],
+                    "example_values": ["jdoe@example.com"]
                 },
                 {
                     "data_path": "action_result.status",
                     "data_type": "string",
                     "column_name": "Status",
-                    "column_order": 1,
-                    "example_values": [
-                        "success",
-                        "failed"
-                    ]
+                    "column_order": 5,
+                    "example_values": ["success", "failed"]
                 },
                 {
                     "data_path": "action_result.message",
-                    "data_type": "string"
+                    "data_type": "string",
+                    "example_values": ["Found 1 device(s) for serial C02ABC123XYZ"]
                 },
                 {
-                    "data_path": "action_result.summary",
-                    "data_type": "string"
-                },
-                {
-                    "data_path": "summary.total_objects",
+                    "data_path": "action_result.summary.total",
                     "data_type": "numeric",
-                    "example_values": [
-                        1
-                    ]
+                    "example_values": [1]
                 },
                 {
-                    "data_path": "summary.total_objects_successful",
-                    "data_type": "numeric",
-                    "example_values": [
-                        1
-                    ]
+                    "data_path": "action_result.summary.skipped",
+                    "data_type": "string",
+                    "example_values": ["mobile devices: HTTP 403 - read mobile devices"]
                 }
             ],
             "render": {
-                "type": "table"
+                "type": "custom",
+                "view": "jamf_view.display_devices",
+                "title": "Devices",
+                "width": 10,
+                "height": 5
             },
             "versions": "EQ(*)"
         },
         {
-            "action": "get user",
-            "description": "Get information about a user",
+            "action": "get extension attributes",
+            "identifier": "get_extension_attributes",
+            "description": "Return a managed device's extension attributes (custom inventory fields) and their values",
+            "verbose": "Reads the extension attributes for a device by Jamf Pro ID - org-defined inventory fields that often hold risk/compliance/state data a playbook can branch on. Computers and mobile devices are queried on separate Jamf Pro endpoints (the detail record); set device_type accordingly. Multi-value attributes are joined into a single 'value' string; the raw components are also returned under 'values'.",
             "type": "investigate",
-            "identifier": "get_user",
             "read_only": true,
             "parameters": {
-                "username": {
-                    "description": "Username to filter by",
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
                     "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
                     "required": true,
-                    "contains": [
-                        "user name"
-                    ],
-                    "order": 0,
-                    "primary": true
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
                 }
             },
             "output": [
                 {
-                    "data_path": "action_result.parameter.username",
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.id",
+                    "data_type": "string",
+                    "example_values": ["1"]
+                },
+                {
+                    "data_path": "action_result.data.*.name",
+                    "data_type": "string",
+                    "column_name": "Name",
+                    "column_order": 0,
+                    "example_values": ["Risk Score"]
+                },
+                {
+                    "data_path": "action_result.data.*.type",
+                    "data_type": "string",
+                    "example_values": ["STRING", "INTEGER", "DATE_TIME"]
+                },
+                {
+                    "data_path": "action_result.data.*.value",
+                    "data_type": "string",
+                    "column_name": "Value",
+                    "column_order": 1,
+                    "example_values": ["high"]
+                },
+                {
+                    "data_path": "action_result.data.*.values.*",
+                    "data_type": "string",
+                    "example_values": ["high"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Retrieved 3 extension attribute(s)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [3]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Extension Attributes"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "update extension attribute",
+            "identifier": "update_extension_attribute",
+            "description": "Set or update an extension attribute value on a managed device (computer or mobile)",
+            "verbose": "Writes a new value to one extension attribute on a device identified by Jamf Pro ID. The attribute is targeted by its definition ID (ea_id); ea_name is optional and only echoed back for readability. Computers use the Jamf Pro API; mobile devices use the Classic API (the only documented path to set a per-device mobile EA value) - set device_type accordingly. CLEARING IS NOT CURRENTLY POSSIBLE through SOAR: Splunk SOAR discards an empty-string parameter before the action runs (live-confirmed), so the empty value that would clear an attribute never reaches the connector - a follow-up will add an explicit set/clear operation parameter. An UNKNOWN ea_id is NOT validated: Jamf accepts the write, silently ignores it and returns success (live-confirmed), so a typo'd ea_id reports 'accepted' with nothing written - confirm with get extension attributes when it matters. Writing one attribute does NOT disturb the device's other extension attributes (Jamf merges by definition ID - live-verified on Jamf Pro 11.30.1). NOTE: only Text Field extension attributes can be set via the API - Jamf accepts (does not reject) a write to a Script/LDAP/Pop-up Menu EA but will not apply or will overwrite it on the next inventory update; the value is also not echoed back by Jamf, so this action reports that the update request was ACCEPTED, not that the stored value was confirmed. A transport-level rejection (HTTP 4xx/5xx, e.g. unknown device) fails the action. Requires the devices:update capability on the Jamf Account integration, plus users:update for mobile devices; an integration without them returns HTTP 403.",
+            "type": "correct",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
                     "data_type": "string",
                     "contains": [
-                        "user name"
+                        "jamf device id"
                     ],
-                    "column_name": "Username",
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces / APIs)",
+                    "data_type": "string",
+                    "value_list": [
+                        "computer",
+                        "mobile"
+                    ],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                },
+                "ea_id": {
+                    "description": "Extension attribute definition ID identifying which attribute to set (stable identifier; prefer over name)",
+                    "data_type": "string",
+                    "required": true,
+                    "order": 2
+                },
+                "ea_name": {
+                    "description": "Extension attribute name (optional; echoed back only, not used to target the attribute)",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 3
+                },
+                "value": {
+                    "description": "New value to set for the extension attribute (an empty value cannot be sent - SOAR discards empty-string parameters)",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 4
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "234"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "computer",
+                        "mobile"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.ea_id",
+                    "data_type": "string",
+                    "example_values": [
+                        "1"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.ea_name",
+                    "data_type": "string",
+                    "example_values": [
+                        "Risk Score"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.value",
+                    "data_type": "string",
+                    "example_values": [
+                        "high"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "234"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "computer",
+                        "mobile"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.ea_id",
+                    "data_type": "string",
+                    "example_values": [
+                        "1"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.ea_name",
+                    "data_type": "string",
+                    "example_values": [
+                        "Risk Score"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.requested_value",
+                    "data_type": "string",
+                    "column_name": "Value",
+                    "column_order": 1,
+                    "example_values": [
+                        "high"
+                    ]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": [
+                        "success",
+                        "failed"
+                    ]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": [
+                        "Extension attribute update request accepted by Jamf Pro for computer 234"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.ea_id",
+                    "data_type": "string",
+                    "example_values": [
+                        "1"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.device_id",
+                    "data_type": "string",
+                    "example_values": [
+                        "234"
+                    ]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Update Extension Attribute"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get device by mac address",
+            "identifier": "get_device_by_mac_address",
+            "description": "Resolve a network MAC address to its Jamf Pro device record(s) (computer or mobile)",
+            "verbose": "Searches Jamf Pro computer inventory (and best-effort mobile devices) for a device whose MAC address matches, returning the Jamf device ID, name, and type so a network/NAC alert can pivot into enrichment or containment.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "mac_address": {
+                    "description": "Network MAC address to look up (e.g. AA:BB:CC:DD:EE:FF)",
+                    "data_type": "string",
+                    "contains": ["mac address"],
+                    "required": true,
+                    "order": 0
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.mac_address",
+                    "data_type": "string",
+                    "contains": ["mac address"],
+                    "example_values": ["AA:BB:CC:DD:EE:FF"],
+                    "column_name": "MAC Address",
                     "column_order": 0
                 },
                 {
-                    "data_path": "action_result.data",
-                    "data_type": "string"
+                    "data_path": "action_result.data.*.id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["123"],
+                    "column_name": "Jamf ID",
+                    "column_order": 1
+                },
+                {
+                    "data_path": "action_result.data.*.general.name",
+                    "data_type": "string",
+                    "contains": ["host name"],
+                    "example_values": ["MacBook-Pro-001"],
+                    "column_name": "Name",
+                    "column_order": 2
+                },
+                {
+                    "data_path": "action_result.data.*.type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"],
+                    "column_name": "Type",
+                    "column_order": 3
+                },
+                {
+                    "data_path": "action_result.data.*.username",
+                    "data_type": "string",
+                    "contains": ["user name"],
+                    "example_values": ["jdoe"],
+                    "column_name": "User",
+                    "column_order": 4
+                },
+                {
+                    "data_path": "action_result.data.*.serial_number",
+                    "data_type": "string",
+                    "contains": ["jamf serial"],
+                    "example_values": ["C02ABC123XYZ"],
+                    "column_name": "Serial",
+                    "column_order": 5
+                },
+                {
+                    "data_path": "action_result.data.*.mac_address",
+                    "data_type": "string",
+                    "contains": ["mac address"],
+                    "example_values": ["3C:22:FB:11:22:33"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["73226fb6-61df-4c10-9552-eb9bc353d507"]
+                },
+                {
+                    "data_path": "action_result.data.*.email",
+                    "data_type": "string",
+                    "contains": ["email"],
+                    "example_values": ["jdoe@example.com"]
+                },
+                {
+                    "data_path": "action_result.data.*.udid",
+                    "data_type": "string",
+                    "example_values": ["EBBFENNL-AABB-CCDD-EEFF-001122334455"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Found 1 device(s) for MAC 3C:22:FB:11:22:33: MacBook-Pro-001"]
+                },
+                {
+                    "data_path": "action_result.summary.total_devices",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                },
+                {
+                    "data_path": "action_result.summary.device_names",
+                    "data_type": "string",
+                    "example_values": ["MacBook-Pro-001"]
+                },
+                {
+                    "data_path": "action_result.summary.skipped",
+                    "data_type": "string",
+                    "example_values": ["mobile devices: HTTP 403 - read mobile devices privilege required"]
+                }
+            ],
+            "render": {
+                "type": "custom",
+                "view": "jamf_view.display_devices",
+                "title": "Devices",
+                "width": 10,
+                "height": 5
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get group membership",
+            "identifier": "get_group_membership",
+            "description": "Return the Jamf Pro groups (smart and static) a device currently belongs to",
+            "verbose": "Given a Jamf Pro device ID, returns one row per group the device is a member of - the group ID, group name, and whether it is a smart or static group. Lets a playbook confirm a device is already in a containment/quarantine group before acting, or verify that an add/remove-from-group action took effect. Works for both computers and mobile devices (group membership is read from each device's inventory-detail record).",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.group_id",
+                    "data_type": "string",
+                    "contains": ["jamf group id"],
+                    "example_values": ["1"],
+                    "column_name": "Group ID",
+                    "column_order": 0
+                },
+                {
+                    "data_path": "action_result.data.*.group_name",
+                    "data_type": "string",
+                    "example_values": ["All Managed Clients"],
+                    "column_name": "Group Name",
+                    "column_order": 1
+                },
+                {
+                    "data_path": "action_result.data.*.smart_group",
+                    "data_type": "boolean",
+                    "example_values": [true, false],
+                    "column_name": "Smart",
+                    "column_order": 2
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Found 3 group membership(s)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [3]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Group Membership"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get installed applications",
+            "identifier": "get_installed_applications",
+            "description": "List the applications installed on a managed device (macOS computer or mobile device)",
+            "verbose": "Returns the applications installed on a device from its Jamf Pro inventory record, so an analyst can confirm whether a flagged application is present and gather version data for triage (core to the malicious-file scenario). device_type selects computer (inventory-detail applications) or mobile (the platform sub-object of the mobile /detail record). Each app is returned in one normalized shape across platforms; computer apps add path/size/update-available, mobile apps add short_version.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.name",
+                    "data_type": "string",
+                    "contains": ["file name"],
+                    "example_values": ["Safari.app", "App Store"],
+                    "column_name": "Application",
+                    "column_order": 0
+                },
+                {
+                    "data_path": "action_result.data.*.version",
+                    "data_type": "string",
+                    "example_values": ["16.0", "1"],
+                    "column_name": "Version",
+                    "column_order": 1
+                },
+                {
+                    "data_path": "action_result.data.*.bundle_id",
+                    "data_type": "string",
+                    "example_values": ["com.apple.Safari", "com.apple.AppStore"],
+                    "column_name": "Bundle ID",
+                    "column_order": 2
+                },
+                {
+                    "data_path": "action_result.data.*.type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"],
+                    "column_name": "Type",
+                    "column_order": 3
+                },
+                {
+                    "data_path": "action_result.data.*.path",
+                    "data_type": "string",
+                    "contains": ["file path"],
+                    "example_values": ["/Applications/Safari.app"]
+                },
+                {
+                    "data_path": "action_result.data.*.short_version",
+                    "data_type": "string",
+                    "example_values": ["3.0"]
+                },
+                {
+                    "data_path": "action_result.data.*.mac_app_store",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.data.*.size_mb",
+                    "data_type": "numeric",
+                    "example_values": [100]
+                },
+                {
+                    "data_path": "action_result.data.*.update_available",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "example_values": ["success", "failed"],
+                    "column_name": "Status",
+                    "column_order": 4
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Retrieved 71 installed application(s)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [71]
+                },
+                {
+                    "data_path": "action_result.summary.note",
+                    "data_type": "string",
+                    "example_values": ["mobile applications: unrecognized record structure (type 'unknown') - none read"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Installed Applications"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "list devices",
+            "identifier": "list_devices",
+            "description": "List managed devices (computers and/or mobile) from Jamf Pro for inventory-style enumeration",
+            "verbose": "Enumerates the managed fleet. device_type selects computer, mobile, or all (default all); limit optionally caps the number returned. Returns a normalized list (Jamf ID, name, type) for scoping a campaign or building a bulk-action worklist. Paged automatically. In 'all' mode a failed mobile listing is non-fatal - computers still return.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_type": {
+                    "description": "Which devices to list: all (default), computer, or mobile",
+                    "data_type": "string",
+                    "value_list": ["all", "computer", "mobile"],
+                    "default": "all",
+                    "required": false,
+                    "order": 0
+                },
+                "limit": {
+                    "description": "Maximum number of devices to return (omit to return all)",
+                    "data_type": "numeric",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["all", "computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.parameter.limit",
+                    "data_type": "numeric",
+                    "example_values": [50]
+                },
+                {
+                    "data_path": "action_result.data.*.id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "column_name": "Jamf ID",
+                    "column_order": 0,
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.type",
+                    "data_type": "string",
+                    "column_name": "Type",
+                    "column_order": 1,
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.general.name",
+                    "data_type": "string",
+                    "contains": ["host name"],
+                    "column_name": "Name",
+                    "column_order": 2,
+                    "example_values": ["MacBook-Pro-001"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 3,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Listed 42 device(s)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [42]
+                },
+                {
+                    "data_path": "action_result.summary.skipped",
+                    "data_type": "string",
+                    "example_values": ["mobile: HTTP 403 - Forbidden"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Devices"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get configuration profiles",
+            "identifier": "get_configuration_profiles",
+            "description": "List the configuration profiles installed on a managed device (macOS computer or mobile device)",
+            "verbose": "Returns the configuration profiles currently installed/scoped on a device from its Jamf Pro inventory record, so an analyst can confirm a device's enforced configuration (e.g. a security or restriction profile) during triage. device_type selects computer (inventory-detail CONFIGURATION_PROFILES section) or mobile (mobile-device /detail). Each profile is returned in one normalized shape across platforms.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.id",
+                    "data_type": "string",
+                    "column_name": "Profile ID",
+                    "column_order": 0,
+                    "example_values": ["5", "73226fb6-61df-4c10-9552-eb9bc353d507"]
+                },
+                {
+                    "data_path": "action_result.data.*.name",
+                    "data_type": "string",
+                    "column_name": "Profile Name",
+                    "column_order": 1,
+                    "example_values": ["Security Baseline"]
+                },
+                {
+                    "data_path": "action_result.data.*.type",
+                    "data_type": "string",
+                    "column_name": "Type",
+                    "column_order": 2,
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.identifier",
+                    "data_type": "string",
+                    "example_values": ["com.example.security.baseline"]
+                },
+                {
+                    "data_path": "action_result.data.*.removable",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.data.*.username",
+                    "data_type": "string",
+                    "contains": ["user name"],
+                    "example_values": ["jdoe"]
+                },
+                {
+                    "data_path": "action_result.data.*.last_installed",
+                    "data_type": "string",
+                    "example_values": ["2026-06-01T00:23:00.597Z"]
+                },
+                {
+                    "data_path": "action_result.data.*.version",
+                    "data_type": "string",
+                    "example_values": ["1"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 3,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Retrieved 3 configuration profile(s)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [3]
+                },
+                {
+                    "data_path": "action_result.summary.note",
+                    "data_type": "string",
+                    "example_values": ["mobile profiles: unrecognized record structure (type 'unknown') - none read"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Configuration Profiles"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get local user accounts",
+            "identifier": "get_local_user_accounts",
+            "description": "List the local user accounts on a managed macOS computer",
+            "verbose": "Returns the local user accounts present on a macOS computer from its Jamf Pro inventory record, with each account's admin flag - so an analyst can spot unexpected administrator accounts during a compromised-user investigation. macOS-only: mobile devices have no local-accounts equivalent, so the input is a computer ID (no device_type).",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro computer ID (macOS)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.username",
+                    "data_type": "string",
+                    "contains": ["user name"],
+                    "column_name": "Username",
+                    "column_order": 0,
+                    "example_values": ["jdoe"]
+                },
+                {
+                    "data_path": "action_result.data.*.admin",
+                    "data_type": "boolean",
+                    "column_name": "Admin",
+                    "column_order": 1,
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Retrieved 3 local user account(s)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [3]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Local User Accounts"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get compliance status",
+            "identifier": "get_compliance_status",
+            "description": "Get a managed device's conditional-access / compliance status by Jamf Pro ID",
+            "verbose": "Reads a device's conditional-access compliance records from the Jamf Pro conditional-access device-compliance-information endpoint, so a playbook can branch on whether the device is currently compliant (e.g. before granting access or escalating). device_type selects computer or mobile (separate Jamf ID namespaces). Returns one record per applicable compliance vendor (e.g. Microsoft Intune): the compliance_state is UNKNOWN, NON_COMPLIANT, or COMPLIANT. An empty result means no compliance vendor applies to the device. Requires the device-compliance-information:read capability IN ADDITION to devices:read (the action confirms the device exists first); devices:read alone returns HTTP 403.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "column_name": "Jamf ID",
+                    "column_order": 0,
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.compliance_state",
+                    "data_type": "string",
+                    "column_name": "Compliance State",
+                    "column_order": 1,
+                    "example_values": ["COMPLIANT", "NON_COMPLIANT", "UNKNOWN"]
+                },
+                {
+                    "data_path": "action_result.data.*.compliance_vendor",
+                    "data_type": "string",
+                    "column_name": "Vendor",
+                    "column_order": 2,
+                    "example_values": ["Microsoft Intune"]
+                },
+                {
+                    "data_path": "action_result.data.*.applicable",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.data.*.vendor_device_ids.*",
+                    "data_type": "string",
+                    "example_values": ["device-id-1"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 3,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Retrieved 1 compliance record(s)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                }
+            ],
+            "render": {
+                "type": "custom",
+                "view": "jamf_view.display_compliance",
+                "title": "Compliance Status",
+                "width": 10,
+                "height": 5
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get lost mode location",
+            "identifier": "get_lost_mode_location",
+            "description": "Return a mobile device's last known Lost Mode GPS location (latitude, longitude, and any altitude/speed/course/accuracy) from Jamf Pro",
+            "verbose": "Mobile-only. Given a Jamf Pro mobile device ID, returns the last location the device reported back while in Lost Mode - latitude/longitude plus any altitude, speed, course, accuracy, and the report timestamp - so a playbook responding to a lost/stolen-device alert can act on where it was last seen. The coordinates are read from the Classic API mobile device record's Security section (the Pro API does not expose them). Note: the Classic security/location field names are inferred from Jamf admin-guide/KB references and a community SDK (no Pro API spec documents this Classic data), and a negative/empty result is pending live verification against a device actually in Lost Mode. Because the coordinate field names are unverified, ANY no-location result on a real device is reported with a caveat (a reported location may be under a key we don't recognize on this Jamf version) - whether the Security section was absent OR present with unrecognized field names - rather than a confident 'is not in Lost Mode'; security_section_present is surfaced separately as the honest wrapper-presence flag. A device that isn't in Lost Mode, or in Lost Mode but with no coordinates we could read, returns success with has_location=false and no coordinates; a missing device ID is an error. Lost Mode location is only reported by supervised devices that received the Enable Lost Mode command and had network connectivity.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro mobile device ID",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Device type (mobile-only action; defaults to mobile)",
+                    "data_type": "string",
+                    "value_list": ["mobile"],
+                    "default": "mobile",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["42"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "column_name": "Jamf ID",
+                    "column_order": 0,
+                    "example_values": ["42"]
+                },
+                {
+                    "data_path": "action_result.data.*.type",
+                    "data_type": "string",
+                    "example_values": ["mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.name",
+                    "data_type": "string",
+                    "contains": ["host name"],
+                    "column_name": "Name",
+                    "column_order": 1,
+                    "example_values": ["Field iPad"]
+                },
+                {
+                    "data_path": "action_result.data.*.lost_mode_enabled",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.data.*.has_location",
+                    "data_type": "boolean",
+                    "column_name": "Has Location",
+                    "column_order": 2,
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.data.*.latitude",
+                    "data_type": "numeric",
+                    "contains": ["latitude"],
+                    "column_name": "Latitude",
+                    "column_order": 3,
+                    "example_values": [37.33182]
+                },
+                {
+                    "data_path": "action_result.data.*.longitude",
+                    "data_type": "numeric",
+                    "contains": ["longitude"],
+                    "column_name": "Longitude",
+                    "column_order": 4,
+                    "example_values": [-122.03118]
+                },
+                {
+                    "data_path": "action_result.data.*.altitude",
+                    "data_type": "numeric",
+                    "example_values": [12.5]
+                },
+                {
+                    "data_path": "action_result.data.*.speed",
+                    "data_type": "numeric",
+                    "example_values": [0.0]
+                },
+                {
+                    "data_path": "action_result.data.*.course",
+                    "data_type": "numeric",
+                    "example_values": [180.0]
+                },
+                {
+                    "data_path": "action_result.data.*.horizontal_accuracy",
+                    "data_type": "numeric",
+                    "example_values": [10.0]
+                },
+                {
+                    "data_path": "action_result.data.*.vertical_accuracy",
+                    "data_type": "numeric",
+                    "example_values": [4.0]
+                },
+                {
+                    "data_path": "action_result.data.*.timestamp",
+                    "data_type": "string",
+                    "example_values": ["2026-06-17T18:00:00.000+0000"]
+                },
+                {
+                    "data_path": "action_result.data.*.security_section_present",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.data.*.note",
+                    "data_type": "string",
+                    "example_values": ["Could not read Lost Mode coordinates for mobile 42; the Classic location field names are inferred and unverified - a reported location may be under an unrecognized key. Verify against a device actually in Lost Mode."]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 5,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Lost Mode location retrieved for mobile device 42"]
+                },
+                {
+                    "data_path": "action_result.summary.has_location",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.summary.security_section_present",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Lost Mode Location"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "restart device",
+            "identifier": "restart_device",
+            "description": "Queue an MDM restart command for a managed device",
+            "verbose": "Requests a restart for a computer or mobile device. The command is asynchronous - the device restarts on its next check-in, so the action reports the queued command ID(s), not 'restarted' (the device may be offline). Sent through the Jamf Platform API Gateway's Device Management Actions API: the connector reads the device's serial number, matches it to exactly one Platform device (and sends nothing if it can't), then requests the restart. Requires the devices:read and device-actions:execute capabilities on the Jamf Account integration. HTTP 422 means the device can't be restarted (unmanaged, personally owned, or an OS that doesn't support it).",
+            "type": "contain",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": ["RESTART_DEVICE"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"]
+                },
+                {
+                    "data_path": "action_result.data.*.platform_device_id",
+                    "data_type": "string",
+                    "contains": ["jamf platform device id"],
+                    "example_values": ["616e6479-6973-6173-7461-6c6c696f6e21"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Restart command queued for computer 234 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Restart Device"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "update inventory",
+            "identifier": "update_inventory",
+            "description": "Queue an inventory update (recon) command on a mobile device",
+            "verbose": "Mobile-only. Triggers an inventory update (recon) on a mobile device by Jamf Pro ID. This is an MDM-queued command delivered via the Jamf Pro Classic API (POST /proclassic/mobiledevicecommands/command/UpdateInventory/id/{id}): Jamf accepts the request and the device applies it on its next check-in - the device may be offline - so a successful result reports the command was QUEUED, not that inventory was updated. NOTE: the mobile UpdateInventory command is deprecated by Jamf (2026-03-13) but still accepted. There is no computer equivalent: macOS inventory collection (recon) is performed on-device by the jamf binary via a policy, not as an MDM command, so an explicit device_type of 'computer' is rejected. No per-command UUID is surfaced (the Classic command response is not parsed). Requires the destructive-device-actions:execute capability on the Jamf Account integration - the gateway gates this Classic command route as destructive, so it can't be allowed without also allowing wipe-level actions.",
+            "type": "correct",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro mobile device ID",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Device type (mobile-only action; defaults to mobile)",
+                    "data_type": "string",
+                    "value_list": ["mobile"],
+                    "default": "mobile",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "column_name": "Device ID",
+                    "column_order": 0,
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.command",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": ["UpdateInventory"]
+                },
+                {
+                    "data_path": "action_result.data.*.status",
+                    "data_type": "string",
+                    "column_name": "Command Status",
+                    "column_order": 2,
+                    "example_values": ["queued"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 3,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Inventory update command queued for mobile 234 (the device applies it on next check-in; it may be offline)"]
+                },
+                {
+                    "data_path": "action_result.summary.command",
+                    "data_type": "string",
+                    "example_values": ["UpdateInventory"]
+                },
+                {
+                    "data_path": "action_result.summary.status",
+                    "data_type": "string",
+                    "example_values": ["queued"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Update Inventory"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "shut down device",
+            "identifier": "shut_down_device",
+            "description": "Queue an MDM shut down command for a managed device (macOS computer or supervised mobile device)",
+            "verbose": "Requests a shut down for a computer or mobile device - a hard containment step (e.g. to halt an active compromise). The command is asynchronous - the device powers off on its next check-in, so the action reports the queued command ID(s), not 'shut down' (the device may be offline). Sent through the Jamf Platform API Gateway's Device Management Actions API: the connector reads the device's serial number, matches it to exactly one Platform device (and sends nothing if it can't), then requests the shut down. Requires the devices:read and device-actions:execute capabilities on the Jamf Account integration. Mobile requires supervision; HTTP 422 means the device can't be shut down (unmanaged, personally owned, or an OS that doesn't support it).",
+            "type": "contain",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "contains": ["jamf command uuid"],
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": ["SHUT_DOWN_DEVICE"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"]
+                },
+                {
+                    "data_path": "action_result.data.*.platform_device_id",
+                    "data_type": "string",
+                    "contains": ["jamf platform device id"],
+                    "example_values": ["616e6479-6973-6173-7461-6c6c696f6e21"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Shut Down Device command queued for computer 234 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Shut Down Device"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "send blank push",
+            "identifier": "send_blank_push",
+            "description": "Send a blank push to wake a device into checking in with Jamf Pro",
+            "verbose": "Sends a blank push notification (a no-op MDM wake) to a computer or mobile device, prompting it to check in with Jamf Pro. Useful to nudge a device before or after queuing other commands. Jamf reports per-device errors via an errorUuids list; if this device's management ID comes back in that list, the action fails so a playbook does not treat a failed wake as success. Requires the device-actions:execute capability (and devices:read to look the device up) on the Jamf Account integration. An integration without it returns HTTP 403 BAD_PERMISSIONS, which doesn't name the missing capability.",
+            "type": "correct",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "column_name": "Management ID",
+                    "column_order": 0,
+                    "example_values": ["b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"]
+                },
+                {
+                    "data_path": "action_result.data.*.errored",
+                    "data_type": "boolean",
+                    "column_name": "Errored",
+                    "column_order": 1,
+                    "example_values": [false, true]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Blank push sent to computer 234"]
+                },
+                {
+                    "data_path": "action_result.summary.errored",
+                    "data_type": "boolean",
+                    "example_values": [false, true]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Send Blank Push"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "flush mdm commands",
+            "identifier": "flush_mdm_commands",
+            "description": "Flush a device's pending and/or failed MDM command queue",
+            "verbose": "Clears queued MDM commands for a computer or mobile device. A backlog of pending/failed commands can block new commands from reaching the device, so flushing is a common remediation step. The status parameter selects which commands to clear: Pending, Failed, or Pending+Failed (default). Note: the Jamf Pro API has no flush endpoint, so this uses the Classic API CommandFlush endpoint under the hood. Requires the device-actions:delete capability on the Jamf Account integration; an integration without it returns HTTP 403.",
+            "type": "correct",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                },
+                "status": {
+                    "description": "Which queued commands to clear",
+                    "data_type": "string",
+                    "value_list": ["Pending+Failed", "Pending", "Failed"],
+                    "default": "Pending+Failed",
+                    "required": false,
+                    "order": 2
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.parameter.status",
+                    "data_type": "string",
+                    "example_values": ["Pending+Failed", "Pending", "Failed"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "column_name": "Device ID",
+                    "column_order": 0,
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "column_name": "Device Type",
+                    "column_order": 1,
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.status_flushed",
+                    "data_type": "string",
+                    "column_name": "Flushed",
+                    "column_order": 2,
+                    "example_values": ["Pending+Failed"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 3,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Requested flush of Pending+Failed MDM commands for computer 234"]
+                },
+                {
+                    "data_path": "action_result.summary.status_flushed",
+                    "data_type": "string",
+                    "example_values": ["Pending+Failed"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Flush MDM Commands"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "add to static group",
+            "identifier": "add_to_static_group",
+            "description": "Add a device to a static group in Jamf Pro",
+            "verbose": "Adds a computer or mobile device to a STATIC group. Smart groups compute their own membership and are rejected (the action reads the group first and fails with a clear message if it is smart). The target group is addressed by group_id and/or group_name - provide at least one; group_id is used when both are given. device_type (computer or mobile, default computer) selects the endpoint, since computers and mobile devices have separate group endpoints and ID namespaces. Membership is added via the Jamf Classic API, which appends the device without disturbing existing members and is idempotent if the device is already a member. The add is VERIFIED: after the write the action re-reads the group and confirms the device is actually a member before reporting success, so a bad device ID (which the API otherwise accepts silently) cannot produce a false \"added\". Typical use: drop a compromised device into a quarantine group scoped to a restrictive configuration profile.",
+            "type": "contain",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID to add (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the device ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                },
+                "group_id": {
+                    "description": "Jamf Pro static group ID to add the device to (provide this and/or group_name)",
+                    "data_type": "string",
+                    "contains": ["jamf group id"],
+                    "required": false,
+                    "order": 2
+                },
+                "group_name": {
+                    "description": "Jamf Pro static group name to add the device to (used if group_id is not given)",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 3
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["42"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.parameter.group_id",
+                    "data_type": "string",
+                    "contains": ["jamf group id"],
+                    "example_values": ["7"]
+                },
+                {
+                    "data_path": "action_result.parameter.group_name",
+                    "data_type": "string",
+                    "example_values": ["Quarantine"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["42"],
+                    "column_name": "Device ID",
+                    "column_order": 0
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"],
+                    "column_name": "Device Type",
+                    "column_order": 1
+                },
+                {
+                    "data_path": "action_result.data.*.group_id",
+                    "data_type": "string",
+                    "contains": ["jamf group id"],
+                    "example_values": ["7"],
+                    "column_name": "Group ID",
+                    "column_order": 2
+                },
+                {
+                    "data_path": "action_result.data.*.group_name",
+                    "data_type": "string",
+                    "example_values": ["Quarantine"],
+                    "column_name": "Group Name",
+                    "column_order": 3
+                },
+                {
+                    "data_path": "action_result.data.*.action",
+                    "data_type": "string",
+                    "example_values": ["added"],
+                    "column_name": "Action",
+                    "column_order": 4
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Added computer 42 to static group 7"]
+                },
+                {
+                    "data_path": "action_result.summary.action",
+                    "data_type": "string",
+                    "example_values": ["added"]
+                },
+                {
+                    "data_path": "action_result.summary.group",
+                    "data_type": "string",
+                    "example_values": ["7"]
+                },
+                {
+                    "data_path": "action_result.summary.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["42"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Add To Static Group"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "set recovery lock",
+            "identifier": "set_recovery_lock",
+            "description": "Queue an MDM command to set or clear the Recovery Lock password on a macOS computer",
+            "verbose": "Sent through the Jamf Platform API Gateway (POST /pro/v2/mdm/commands); requires the recovery-lock:execute and devices:read capabilities on the Jamf Account integration. Queues a SET_RECOVERY_LOCK MDM command on a macOS (Apple Silicon) computer. The operation parameter chooses the intent: 'set' (default) requires a password and sets the Recovery Lock password (stored in Jamf Pro); 'clear' removes the lock and ignores the password. (Set vs clear is an explicit operation, not 'empty password' - SOAR rejects a blank required field, and an explicit choice keeps the destructive clear deliberate.) Computer-only: Recovery Lock has no mobile equivalent, so a non-computer device_type is rejected. MDM commands are asynchronous - the device applies it on its next check-in (it may be offline) - so the action reports the queued command UUID(s), not a confirmed lock change. Note: the password is entered as plain text (not a masked field) - a SOAR limitation with password-type action parameters prevents the masked type here. The connector never writes the password to the action results or logs; for a real deployment, supply it from the SOAR vault / an upstream credential in a playbook rather than typing it in by hand.",
+            "type": "contain",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro computer ID (macOS, Apple Silicon)",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "operation": {
+                    "description": "Whether to set a new Recovery Lock password or clear the existing lock",
+                    "data_type": "string",
+                    "value_list": [
+                        "set",
+                        "clear"
+                    ],
+                    "default": "set",
+                    "required": false,
+                    "order": 1
+                },
+                "password": {
+                    "description": "New Recovery Lock password (required when operation is 'set'; ignored when operation is 'clear')",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 2
+                },
+                "device_type": {
+                    "description": "Must be 'computer' (Recovery Lock is macOS-only); defaults to computer",
+                    "data_type": "string",
+                    "value_list": [
+                        "computer"
+                    ],
+                    "default": "computer",
+                    "required": false,
+                    "order": 3
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "234"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "computer"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.operation",
+                    "data_type": "string",
+                    "example_values": [
+                        "set",
+                        "clear"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": [
+                        "a1b2c3d4-5678-90ab-cdef-1234567890ab"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": [
+                        "SET_RECOVERY_LOCK"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.cleared",
+                    "data_type": "boolean",
+                    "column_name": "Cleared",
+                    "column_order": 2,
+                    "example_values": [
+                        false,
+                        true
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf management id"
+                    ],
+                    "example_values": [
+                        "b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "234"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "computer"
+                    ]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 3,
+                    "example_values": [
+                        "success",
+                        "failed"
+                    ]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": [
+                        "Set Recovery Lock command queued for computer 234 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab)"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [
+                        1
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.cleared",
+                    "data_type": "boolean",
+                    "example_values": [
+                        false,
+                        true
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": [
+                        "a1b2c3d4-5678-90ab-cdef-1234567890ab"
+                    ]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Set Recovery Lock"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "enable lost mode",
+            "identifier": "enable_lost_mode",
+            "description": "Queue an Enable Lost Mode MDM command for a supervised mobile device (mobile-only)",
+            "verbose": "Puts a supervised iOS/iPadOS device into Lost Mode (locks it and shows a custom lock-screen message; Apple also enables device location reporting as part of Lost Mode, readable via get lost mode location). The central containment step in the lost/stolen-device scenario for mobile. The command is asynchronous - the device applies it on its next check-in, so the action reports the queued command UUID, not 'enabled' (the device may be offline). Mobile-only: Lost Mode is an iOS/iPadOS supervised feature with no macOS equivalent, so device_type defaults to 'mobile' and a non-mobile value is rejected. Requires a message or a phone_number (a footnote alone isn't enough). Sent through the Jamf Platform API Gateway's Classic command API, with Lost Mode set not to re-apply after a wipe and re-enrollment. Requires the destructive-device-actions:execute, devices:create and devices:read capabilities on the Jamf Account integration. The device must be supervised; an unsupervised device, or one already in Lost Mode, returns HTTP 500.",
+            "type": "contain",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro mobile-device ID",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "message": {
+                    "description": "Lost-mode lock-screen message (a message or a phone_number is required)",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 1
+                },
+                "phone_number": {
+                    "description": "Contact phone number to display on the lock screen",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 2
+                },
+                "footnote": {
+                    "description": "Lock-screen footnote",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 3
+                },
+                "device_type": {
+                    "description": "Mobile only (Lost Mode has no macOS equivalent)",
+                    "data_type": "string",
+                    "value_list": ["mobile"],
+                    "default": "mobile",
+                    "required": false,
+                    "order": 4
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["77"]
+                },
+                {
+                    "data_path": "action_result.parameter.message",
+                    "data_type": "string",
+                    "example_values": ["This device is lost. Please call IT."]
+                },
+                {
+                    "data_path": "action_result.parameter.phone_number",
+                    "data_type": "string",
+                    "example_values": ["+1-555-0100"]
+                },
+                {
+                    "data_path": "action_result.parameter.footnote",
+                    "data_type": "string",
+                    "example_values": ["Property of Acme Corp"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "contains": ["jamf command uuid"],
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": ["ENABLE_LOST_MODE"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["77"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["mobile"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Enable Lost Mode command queued for mobile 77 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Enable Lost Mode"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "lock device",
+            "identifier": "lock_device",
+            "description": "Queue an MDM Lock Device command for a managed computer or mobile device",
+            "verbose": "Sent through the Jamf Platform API Gateway (POST /pro/v2/mdm/commands); requires the destructive-device-actions:execute and devices:read capabilities on the Jamf Account integration. Queues a DEVICE_LOCK MDM command for a computer or mobile device. MDM commands are asynchronous - the device locks on its next check-in, so the action reports the queued command UUID(s), not 'locked' (the device may be offline). COMPUTER (macOS): a 6-digit PIN is REQUIRED and is the only way to unlock the Mac afterward, so the action surfaces it prominently in the result message and a 'pin' output field - record it (Jamf does not return it in the command response; it can be re-read later from the device's command history or the GET /pro/v4/computers-inventory/{id}/view-device-lock-pin endpoint). MOBILE (iOS/iPadOS): no PIN - the device unlocks with its existing passcode; an optional message / phone_number is shown on the lock screen (a supplied pin is ignored for mobile). Command fields verified vs the Jamf Pro API v11.29.0 MDM Commands spec (DeviceLockCommand: pin / message / phoneNumber).",
+            "type": "contain",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                },
+                "pin": {
+                    "description": "6-digit unlock PIN (REQUIRED for computer - the only way to unlock the Mac afterward; ignored for mobile)",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 2
+                },
+                "message": {
+                    "description": "Optional lock-screen message to display on the locked device",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 3
+                },
+                "phone_number": {
+                    "description": "Optional contact phone number to display on the locked device's lock screen",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 4
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.parameter.pin",
+                    "data_type": "string",
+                    "example_values": ["000000"]
+                },
+                {
+                    "data_path": "action_result.parameter.message",
+                    "data_type": "string",
+                    "example_values": ["This device has been locked by IT. Contact the help desk."]
+                },
+                {
+                    "data_path": "action_result.parameter.phone_number",
+                    "data_type": "string",
+                    "example_values": ["+1-555-0100"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "contains": ["jamf command uuid"],
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": ["DEVICE_LOCK"]
+                },
+                {
+                    "data_path": "action_result.data.*.pin",
+                    "data_type": "string",
+                    "column_name": "Unlock PIN",
+                    "column_order": 2,
+                    "example_values": ["000000"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 3,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Lock command queued for computer 234 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab). UNLOCK PIN: 000000 - record this now; it is the only way to unlock the Mac."]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                },
+                {
+                    "data_path": "action_result.summary.pin",
+                    "data_type": "string",
+                    "example_values": ["000000"]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Lock Device"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "clear passcode",
+            "identifier": "clear_passcode",
+            "description": "Queue a Clear Passcode MDM command to remove a mobile device's passcode (mobile-only)",
+            "verbose": "Sent through the Jamf Platform API Gateway (POST /pro/v2/mdm/commands); requires the device-actions:execute and devices:read capabilities on the Jamf Account integration. Queues a CLEAR_PASSCODE MDM command, removing the passcode/PIN on an iOS/iPadOS device (the remote-unlock step when a device is lost/stolen or a user is locked out). MDM commands are asynchronous - the device applies it on its next check-in, so the action reports the queued command UUID(s), not 'passcode cleared' (the device may be offline). Mobile-only: CLEAR_PASSCODE removes an iOS/iPadOS device passcode and a Mac has no equivalent clearable passcode via this MDM command, so device_type defaults to 'mobile' and a non-mobile value is rejected. Jamf Pro requires the device's escrowed unlock token, so the action reads it from the device's detail record and sends it with the command; the token is never written to the results or logs. A device that has never reported an unlock token is rejected before anything is sent.",
+            "type": "contain",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro mobile-device ID",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Mobile only (a Mac has no clearable passcode via this command)",
+                    "data_type": "string",
+                    "value_list": ["mobile"],
+                    "default": "mobile",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["77"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "contains": ["jamf command uuid"],
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": ["CLEAR_PASSCODE"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["77"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["mobile"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Clear Passcode command queued for mobile 77 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Clear Passcode"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "list group members",
+            "identifier": "list_group_members",
+            "description": "List the devices that are members of a Jamf Pro group (smart or static)",
+            "verbose": "Given a Jamf Pro group (by group_id and/or group_name) and a device_type, returns one row per member device - device ID, name, and serial number - plus whether the group is smart or static. The inverse of 'get group membership' (which lists a device's groups). Reads the Classic API group record (computergroups / mobiledevicegroups), which is the only path that uniformly returns the member list with names for both smart and static groups: the Jamf Pro API has no computer static-group-membership endpoint, and its smart-membership endpoint returns bare IDs without names. Requires the device-groups:read capability.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "group_id": {
+                    "description": "Jamf Pro group ID to list members of (provide this and/or group_name)",
+                    "data_type": "string",
+                    "contains": ["jamf group id"],
+                    "primary": true,
+                    "required": false,
+                    "order": 0
+                },
+                "group_name": {
+                    "description": "Jamf Pro group name to list members of (used if group_id is not given)",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 1
+                },
+                "device_type": {
+                    "description": "Whether the group is a computer group or a mobile device group (separate Jamf group namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 2
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.group_id",
+                    "data_type": "string",
+                    "contains": ["jamf group id"],
+                    "example_values": ["1"]
+                },
+                {
+                    "data_path": "action_result.parameter.group_name",
+                    "data_type": "string",
+                    "example_values": ["All Managed Clients"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "column_name": "Device ID",
+                    "column_order": 0,
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_name",
+                    "data_type": "string",
+                    "contains": ["host name"],
+                    "column_name": "Device Name",
+                    "column_order": 1,
+                    "example_values": ["MacBook-Pro-001"]
+                },
+                {
+                    "data_path": "action_result.data.*.serial_number",
+                    "data_type": "string",
+                    "contains": ["jamf serial"],
+                    "example_values": ["C02ABC123XYZ"]
+                },
+                {
+                    "data_path": "action_result.data.*.group_id",
+                    "data_type": "string",
+                    "contains": ["jamf group id"],
+                    "example_values": ["1"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.data.*.smart_group",
+                    "data_type": "boolean",
+                    "column_name": "Smart",
+                    "column_order": 2,
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 3,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["Found 1 member(s) in computer group 'All Managed Clients'"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                },
+                {
+                    "data_path": "action_result.summary.smart_group",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.summary.group_name",
+                    "data_type": "string",
+                    "example_values": ["All Managed Clients"]
+                },
+                {
+                    "data_path": "action_result.summary.dropped",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "List Group Members"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "disable lost mode",
+            "identifier": "disable_lost_mode",
+            "description": "Queue a Disable Lost Mode MDM command for a supervised mobile device (mobile-only)",
+            "verbose": "Sent through the Jamf Platform API Gateway (POST /pro/v2/mdm/commands); requires the device-actions:execute and devices:read capabilities on the Jamf Account integration. Queues a DISABLE_LOST_MODE MDM command instructing a supervised iOS/iPadOS device to leave Lost Mode (unlock, clear the lock-screen message, stop location reporting) on its next check-in. The recovery step in the lost/stolen-device scenario for mobile - the reversal of enable lost mode. MDM commands are asynchronous, so the action reports the queued command UUID(s), not 'disabled' (the device may be offline). Mobile-only: Lost Mode is an iOS/iPadOS supervised feature with no macOS equivalent, so device_type defaults to 'mobile' and a non-mobile value is rejected. Jamf accepts and queues the command even on an unsupervised device (the action reports the queued UUID); the device must be supervised for it to actually leave Lost Mode.",
+            "type": "correct",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro mobile-device ID",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Mobile only (Lost Mode has no macOS equivalent)",
+                    "data_type": "string",
+                    "value_list": [
+                        "mobile"
+                    ],
+                    "default": "mobile",
+                    "required": false,
+                    "order": 1
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "77"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "mobile"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf command uuid"
+                    ],
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": [
+                        "a1b2c3d4-5678-90ab-cdef-1234567890ab"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": [
+                        "DISABLE_LOST_MODE"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf management id"
+                    ],
+                    "example_values": [
+                        "b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "77"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "mobile"
+                    ]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": [
+                        "success",
+                        "failed"
+                    ]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": [
+                        "Disable Lost Mode command queued for mobile 77 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab)"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [
+                        1
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": [
+                        "a1b2c3d4-5678-90ab-cdef-1234567890ab"
+                    ]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Disable Lost Mode"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "remove from static group",
+            "identifier": "remove_from_static_group",
+            "description": "Remove a device from a static group in Jamf Pro",
+            "verbose": "Removes a computer or mobile device from a STATIC group - the inverse of 'add to static group'. Smart groups compute their own membership and are rejected (the action reads the group first and fails with a clear message if it is smart). The target group is addressed by group_id and/or group_name - provide at least one; group_id is used when both are given. device_type (computer or mobile, default computer) selects the endpoint, since computers and mobile devices have separate group endpoints and ID namespaces. Removal uses the Jamf Classic API, which removes only the listed device and is idempotent if the device isn't currently a member. The removal is VERIFIED: after the write the action re-reads the group and confirms the device is no longer a member before reporting success, so a bad device ID (which the API otherwise accepts silently) cannot produce a false \"removed\". Requires the device-groups:read and device-groups:update capabilities. Typical use: pull a device back out of a quarantine group once it has been remediated.",
+            "type": "generic",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID to remove (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the device ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": [
+                        "computer",
+                        "mobile"
+                    ],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                },
+                "group_id": {
+                    "description": "Jamf Pro static group ID to remove the device from (provide this and/or group_name)",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf group id"
+                    ],
+                    "required": false,
+                    "order": 2
+                },
+                "group_name": {
+                    "description": "Jamf Pro static group name to remove the device from (used if group_id is not given)",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 3
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "42"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "computer",
+                        "mobile"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.group_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf group id"
+                    ],
+                    "example_values": [
+                        "7"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.group_name",
+                    "data_type": "string",
+                    "example_values": [
+                        "Quarantine"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "42"
+                    ],
+                    "column_name": "Device ID",
+                    "column_order": 0
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "computer",
+                        "mobile"
+                    ],
+                    "column_name": "Device Type",
+                    "column_order": 1
+                },
+                {
+                    "data_path": "action_result.data.*.group_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf group id"
+                    ],
+                    "example_values": [
+                        "7"
+                    ],
+                    "column_name": "Group ID",
+                    "column_order": 2
+                },
+                {
+                    "data_path": "action_result.data.*.group_name",
+                    "data_type": "string",
+                    "example_values": [
+                        "Quarantine"
+                    ],
+                    "column_name": "Group Name",
+                    "column_order": 3
+                },
+                {
+                    "data_path": "action_result.data.*.action",
+                    "data_type": "string",
+                    "example_values": [
+                        "removed"
+                    ],
+                    "column_name": "Action",
+                    "column_order": 4
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "example_values": [
+                        "success",
+                        "failed"
+                    ]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": [
+                        "Removed computer 42 from static group 7"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.action",
+                    "data_type": "string",
+                    "example_values": [
+                        "removed"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.group",
+                    "data_type": "string",
+                    "example_values": [
+                        "7"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "42"
+                    ]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Remove From Static Group"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "send custom mdm command",
+            "identifier": "send_custom_mdm_command",
+            "description": "Queue an arbitrary Apple MDM command type for a managed computer or mobile device (generic escape hatch)",
+            "verbose": "TURNED OFF in this version of the app (team decision): it fails straight away with a clear message and sends nothing to Jamf. Use the Jamf Pro console for custom commands. Queues ANY Apple MDM command type via POST /pro/v2/mdm/commands, reusing the shared MDM-command engine - the generic escape hatch for command types this connector has no dedicated action for. MDM commands are asynchronous - the device applies the command on its next check-in - so the action reports the queued command UUID(s), not a past-tense 'done' (the device may be offline). 'command_type' is the MdmCommandType (e.g. RESTART_DEVICE, SHUT_DOWN_DEVICE, CLEAR_PASSCODE, SETTINGS, SET_RECOVERY_LOCK, ERASE_DEVICE); it is validated against the enum and an unknown/typo'd value is rejected before any API call - arbitrary strings are NOT forwarded. 'command_data' is an OPTIONAL JSON object (passed as a JSON string) of extra commandData fields for the command; it must be a JSON object, and commandType always wins over it. SAFETY POLICY (this connector's, NOT a Jamf API rule) - a two-tier gate. BLOCKED outright: ERASE_DEVICE cannot be sent through this generic action at all, even with confirm=true - use the dedicated wipe action (issue #7), which has wipe-specific safeguards. CONFIRM-GATED (require confirm=true): CLEAR_PASSCODE, CLEAR_RESTRICTIONS_PASSWORD, DELETE_USER, LOG_OUT_USER, SET_AUTO_ADMIN_PASSWORD, SHUT_DOWN_DEVICE, RESTART_DEVICE - these strip a security control or forcibly disrupt the device/user, so they are allowed only with an explicit truthy 'confirm'. All other command types send without confirm. This action is NOT yet live-run. Endpoint + the MdmCommandType enum verified vs the Jamf Pro API v11.29.0 MDM Commands spec; the destructive-gating policy is the connector's design, not spec.",
+            "type": "generic",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": ["computer", "mobile"],
+                    "default": "computer",
+                    "required": false,
+                    "order": 1
+                },
+                "command_type": {
+                    "description": "The Apple MdmCommandType to queue (validated against the enum; case-insensitive). ERASE_DEVICE is BLOCKED here (use the dedicated wipe action, #7) even with confirm=true. Confirm-gated types (CLEAR_PASSCODE, CLEAR_RESTRICTIONS_PASSWORD, DELETE_USER, LOG_OUT_USER, SET_AUTO_ADMIN_PASSWORD, SHUT_DOWN_DEVICE, RESTART_DEVICE) require confirm=true",
+                    "data_type": "string",
+                    "value_list": [
+                        "APPLY_REDEMPTION_CODE", "CERTIFICATE_LIST", "CLEAR_PASSCODE", "CLEAR_RESTRICTIONS_PASSWORD",
+                        "DECLARATIVE_MANAGEMENT", "DELETE_USER", "DEVICE_INFORMATION", "DEVICE_LOCATION", "DEVICE_LOCK",
+                        "DISABLE_LOST_MODE", "DISABLE_REMOTE_DESKTOP", "ENABLE_LOST_MODE", "ENABLE_REMOTE_DESKTOP",
+                        "ERASE_DEVICE", "INSTALLED_APPLICATION_LIST", "LOG_OUT_USER", "MANAGED_APPLICATION_LIST",
+                        "MANAGED_MEDIA_LIST", "REFRESH_CELLULAR_PLANS", "PLAY_LOST_MODE_SOUND", "PROFILE_LIST",
+                        "PROVISIONING_PROFILE_LIST", "RESTART_DEVICE", "REQUEST_MIRRORING", "SECURITY_INFO", "SETTINGS",
+                        "SET_AUTO_ADMIN_PASSWORD", "SET_RECOVERY_LOCK", "SHUT_DOWN_DEVICE", "STOP_MIRRORING",
+                        "UNLOCK_USER_ACCOUNT", "VALIDATE_APPLICATIONS", "VERIFY_RECOVERY_LOCK"
+                    ],
+                    "required": true,
+                    "order": 2
+                },
+                "command_data": {
+                    "description": "Optional JSON object (as a string) of extra commandData fields for the command, e.g. {\"DeviceName\": \"new-name\"}. Must be a JSON object; commandType always wins over it",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 3
+                },
+                "confirm": {
+                    "description": "Set true to send a confirm-gated destructive command (CLEAR_PASSCODE, CLEAR_RESTRICTIONS_PASSWORD, DELETE_USER, LOG_OUT_USER, SET_AUTO_ADMIN_PASSWORD, SHUT_DOWN_DEVICE, RESTART_DEVICE); required for those, ignored otherwise. Does NOT unblock ERASE_DEVICE, which is blocked outright (use the dedicated wipe action, #7)",
+                    "data_type": "boolean",
+                    "default": false,
+                    "required": false,
+                    "order": 4
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.parameter.command_type",
+                    "data_type": "string",
+                    "example_values": ["RESTART_DEVICE", "ERASE_DEVICE"]
+                },
+                {
+                    "data_path": "action_result.parameter.command_data",
+                    "data_type": "string",
+                    "example_values": ["{\"DeviceName\": \"loaner-01\"}"]
+                },
+                {
+                    "data_path": "action_result.parameter.confirm",
+                    "data_type": "boolean",
+                    "example_values": [true, false]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "contains": ["jamf command uuid"],
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": ["RESTART_DEVICE"]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": ["jamf management id"],
+                    "example_values": ["b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": ["jamf device id"],
+                    "example_values": ["234"]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": ["computer", "mobile"]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": ["success", "failed"]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": ["RESTART_DEVICE command queued for computer 234 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab)"]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [1]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": ["a1b2c3d4-5678-90ab-cdef-1234567890ab"]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Send Custom MDM Command"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "get filevault recovery key",
+            "identifier": "get_filevault_recovery_key",
+            "description": "Retrieve a macOS computer's FileVault personal recovery key from Jamf Pro (macOS-only; sensitive output)",
+            "verbose": "Retrieves a macOS computer's FileVault personal recovery key - the key Jamf Pro escrows when FileVault is enabled via a Disk Encryption configuration. For the lost/stolen or compromised-Mac scenario, where an admin needs the key to unlock or decrypt the device. macOS-only - there is no mobile FileVault equivalent. SENSITIVE: the returned recovery_key is a secret - the action keeps it out of the status message, summary, and logs, but it does land in action_result.data.*.recovery_key; mask it in playbooks and restrict role visibility. Requires the sensitive disk-encryption-recovery-key:read capability on the Jamf Account integration (NOT implied by devices:read); an integration without it returns HTTP 403. A computer with a FileVault record but no escrowed personal key returns a clean result with no key (key_present=false), not an error; a computer with no FileVault record at all may instead return 404 (surfaced as device-not-found). Also surfaces non-sensitive context: key_validity (VALID/INVALID/UNKNOWN/NOT_APPLICABLE) and the disk encryption state/percent.",
+            "type": "investigate",
+            "read_only": true,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro computer ID (macOS)",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "1"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.recovery_key",
+                    "data_type": "string",
+                    "example_values": [
+                        "9999-9999-9999-9999-9999-9999"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.key_validity",
+                    "data_type": "string",
+                    "column_name": "Key Validity",
+                    "column_order": 1,
+                    "example_values": [
+                        "VALID"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.encryption_state",
+                    "data_type": "string",
+                    "example_values": [
+                        "ENCRYPTED"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.encryption_percent",
+                    "data_type": "numeric",
+                    "example_values": [
+                        100
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.computer_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "1"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.name",
+                    "data_type": "string",
+                    "column_name": "Computer",
+                    "column_order": 0,
+                    "example_values": [
+                        "Boalime"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.institutional_key_present",
+                    "data_type": "boolean",
+                    "example_values": [
+                        true
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.disk_encryption_config",
+                    "data_type": "string",
+                    "example_values": [
+                        "Test configuration"
+                    ]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": [
+                        "success",
+                        "failed"
+                    ]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": [
+                        "Retrieved FileVault personal recovery key for computer 1"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [
+                        1
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.key_present",
+                    "data_type": "boolean",
+                    "example_values": [
+                        true
+                    ]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Get FileVault Recovery Key"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "wipe device",
+            "identifier": "wipe_device",
+            "description": "Queue an Erase Device (factory wipe) MDM command - DESTRUCTIVE and irreversible",
+            "verbose": "Queues an erase (Erase All Content and Settings / factory reset) for a computer or mobile device through the Jamf Platform API Gateway's Jamf Pro erase endpoints. This is DESTRUCTIVE and IRREVERSIBLE. Because of that, the action has a confirmation gate: the 'confirm' parameter must EXACTLY equal the target 'device_id', or the action is rejected before any command is sent - a guard against a fat-finger or mis-fired playbook erasing a device. The erase is asynchronous: the device erases on its next check-in (it may be offline), so the action reports the queued command UUID, not a completed wipe. Per-platform options (all optional): COMPUTER - 'pin' (6-digit code that legacy non-Apple-Silicon Macs need to erase; modern Macs ignore it; surfaced in the result because a legacy Mac requires it to reinstall macOS afterward); MOBILE - 'preserve_data_plan' (keep the eSIM plan) and 'disallow_proximity_setup' (skip the Proximity Setup pane). 'obliteration_behavior' is not supported through the gateway (its erase endpoint has no equivalent): a computer wipe that sets it is rejected without sending anything. Requires the destructive-device-actions:execute capability (and devices:read) on the Jamf Account integration.",
+            "type": "contain",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro device ID to erase (computer or mobile device, per device_type)",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                },
+                "confirm": {
+                    "description": "Confirmation gate: must EXACTLY equal device_id to authorize this irreversible erase",
+                    "data_type": "string",
+                    "required": true,
+                    "order": 1
+                },
+                "device_type": {
+                    "description": "Whether the ID is a computer or a mobile device (separate Jamf ID namespaces)",
+                    "data_type": "string",
+                    "value_list": [
+                        "computer",
+                        "mobile"
+                    ],
+                    "default": "computer",
+                    "required": false,
+                    "order": 2
+                },
+                "pin": {
+                    "description": "Optional erase PIN (computer only; a 6-digit code legacy non-Apple-Silicon Macs need to erase, ignored by modern Macs and mobile). Passed through as given - not format-validated.",
+                    "data_type": "string",
+                    "required": false,
+                    "order": 3
+                },
+                "obliteration_behavior": {
+                    "description": "Not supported through the Jamf Platform API Gateway: a computer wipe that sets this is rejected without sending anything. Leave empty to erase with Jamf's default behavior",
+                    "data_type": "string",
+                    "value_list": [
+                        "Default",
+                        "DoNotObliterate",
+                        "ObliterateWithWarning",
+                        "Always"
+                    ],
+                    "required": false,
+                    "order": 4
+                },
+                "preserve_data_plan": {
+                    "description": "Optional (mobile only): keep the device's eSIM/cellular data plan after the wipe",
+                    "data_type": "boolean",
+                    "required": false,
+                    "order": 5
+                },
+                "disallow_proximity_setup": {
+                    "description": "Optional (mobile only): skip the Proximity Setup pane in Setup Assistant after the wipe",
+                    "data_type": "boolean",
+                    "required": false,
+                    "order": 6
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "234"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.confirm",
+                    "data_type": "string",
+                    "example_values": [
+                        "234"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "computer",
+                        "mobile"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.pin",
+                    "data_type": "string",
+                    "example_values": [
+                        "123456"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.obliteration_behavior",
+                    "data_type": "string",
+                    "example_values": [
+                        "Default"
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.preserve_data_plan",
+                    "data_type": "boolean",
+                    "example_values": [
+                        true,
+                        false
+                    ]
+                },
+                {
+                    "data_path": "action_result.parameter.disallow_proximity_setup",
+                    "data_type": "boolean",
+                    "example_values": [
+                        true,
+                        false
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf command uuid"
+                    ],
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": [
+                        "a1b2c3d4-5678-90ab-cdef-1234567890ab"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.command_type",
+                    "data_type": "string",
+                    "column_name": "Command",
+                    "column_order": 1,
+                    "example_values": [
+                        "ERASE_DEVICE"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.management_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf management id"
+                    ],
+                    "example_values": [
+                        "b8f0e283-4095-40f4-a1c0-9e4c557d8dbe"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "234"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_type",
+                    "data_type": "string",
+                    "example_values": [
+                        "computer",
+                        "mobile"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.pin",
+                    "data_type": "string",
+                    "example_values": [
+                        "123456",
+                        ""
+                    ]
+                },
+                {
+                    "data_path": "action_result.status",
+                    "data_type": "string",
+                    "column_name": "Status",
+                    "column_order": 2,
+                    "example_values": [
+                        "success",
+                        "failed"
+                    ]
+                },
+                {
+                    "data_path": "action_result.message",
+                    "data_type": "string",
+                    "example_values": [
+                        "Erase (wipe) command queued for computer 234 (command UUID(s): a1b2c3d4-5678-90ab-cdef-1234567890ab). This is IRREVERSIBLE - the device erases on its next check-in."
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.total",
+                    "data_type": "numeric",
+                    "example_values": [
+                        1
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.command_uuids",
+                    "data_type": "string",
+                    "example_values": [
+                        "a1b2c3d4-5678-90ab-cdef-1234567890ab"
+                    ]
+                },
+                {
+                    "data_path": "action_result.summary.pin",
+                    "data_type": "string",
+                    "example_values": [
+                        "123456"
+                    ]
+                }
+            ],
+            "render": {
+                "type": "table",
+                "title": "Wipe Device"
+            },
+            "versions": "EQ(*)"
+        },
+        {
+            "action": "redeploy management framework",
+            "identifier": "redeploy_management_framework",
+            "description": "Redeploy the Jamf management framework to a macOS computer (computer-only; remediation)",
+            "verbose": "Queues a redeploy of the Jamf management framework (the management binary / MDM channel) to a macOS computer - a remediation for a Mac whose management has degraded (binary removed/corrupted), restoring the connector's ability to manage it before further policy/profile actions can succeed. Uses the dedicated Pro endpoint POST /pro/v1/jamf-management-framework/redeploy/{id} (NOT the shared /pro/v2/mdm/commands engine). Computer-only - there is no mobile equivalent. MDM-queued: Jamf returns 202 with a command UUID and delivers it on the device's next check-in (the device may be offline), so the action reports the command was QUEUED with its UUID, not that the framework was redeployed. Requires BOTH the device-actions:execute AND computer-check-in:read capabilities on the Jamf Account integration; an integration missing either returns HTTP 403. The endpoint and 202 {deviceId, commandUuid} response shape are verified vs the Jamf Pro API v11.29.0 spec; the action is live-verified through the gateway.",
+            "type": "correct",
+            "read_only": false,
+            "parameters": {
+                "device_id": {
+                    "description": "Jamf Pro computer ID (macOS)",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "primary": true,
+                    "required": true,
+                    "order": 0
+                }
+            },
+            "output": [
+                {
+                    "data_path": "action_result.parameter.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "1"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.command_uuid",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf command uuid"
+                    ],
+                    "column_name": "Command UUID",
+                    "column_order": 0,
+                    "example_values": [
+                        "f5965c4f-0db4-4dc4-9f37-6f1dad4e939c"
+                    ]
+                },
+                {
+                    "data_path": "action_result.data.*.device_id",
+                    "data_type": "string",
+                    "contains": [
+                        "jamf device id"
+                    ],
+                    "example_values": [
+                        "1"
+                    ]
                 },
                 {
                     "data_path": "action_result.status",
@@ -159,29 +3663,29 @@
                 },
                 {
                     "data_path": "action_result.message",
-                    "data_type": "string"
+                    "data_type": "string",
+                    "example_values": [
+                        "Jamf management framework redeploy queued for computer 1 (command UUID: f5965c4f-0db4-4dc4-9f37-6f1dad4e939c)"
+                    ]
                 },
                 {
-                    "data_path": "action_result.summary",
-                    "data_type": "string"
-                },
-                {
-                    "data_path": "summary.total_objects",
+                    "data_path": "action_result.summary.total",
                     "data_type": "numeric",
                     "example_values": [
                         1
                     ]
                 },
                 {
-                    "data_path": "summary.total_objects_successful",
-                    "data_type": "numeric",
+                    "data_path": "action_result.summary.command_uuid",
+                    "data_type": "string",
                     "example_values": [
-                        1
+                        "f5965c4f-0db4-4dc4-9f37-6f1dad4e939c"
                     ]
                 }
             ],
             "render": {
-                "type": "table"
+                "type": "table",
+                "title": "Redeploy Management Framework"
             },
             "versions": "EQ(*)"
         }

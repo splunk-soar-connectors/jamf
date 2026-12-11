@@ -1,0 +1,126 @@
+# ---------------------------------------------------------------------------
+# local config
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets/
+credentials.json
+client_secret*.json
+
+# Splunk SOAR asset configs often contain real client IDs/secrets — never commit
+asset_*.json
+*.asset.json
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.ruff_cache/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# ---------------------------------------------------------------------------
+# Testing / coverage
+# ---------------------------------------------------------------------------
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+htmlcov/
+.pytest_cache/
+.hypothesis/
+nosetests.xml
+coverage.xml
+*.cover
+test_output/
+test_results/
+
+# ---------------------------------------------------------------------------
+# Splunk SOAR build artifacts
+# ---------------------------------------------------------------------------
+*.tgz
+*.tar.gz
+appinspect_report*.json
+appinspect_report*.html
+connector_output/
+phantom_output/
+
+# ---------------------------------------------------------------------------
+# Editors / IDEs
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---------------------------------------------------------------------------
+# OS
+# ---------------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ---------------------------------------------------------------------------
+# Logs
+# ---------------------------------------------------------------------------
+*.log
+logs/
+
+# ---------------------------------------------------------------------------
+# Claude
+# ---------------------------------------------------------------------------
+.claude/
+.playwright-mcp/
+
+# ---------------------------------------------------------------------------
+# release review
+# ---------------------------------------------------------------------------
+*-concept-audit-report-*.md
+*-concept-audit-report-*.pdf
+codeql-results-*.sarif
+gitleaks-results-*.txt
+gosec-results-*.json
+gosec-results-*.txt
+bandit-results-*.json
+bandit-results-*.txt
+govulncheck-results-*.txt
+pip-audit-results-*.txt
+pip-audit-results-*.json
+npm-audit-results-*.json
+ruff-results-*.txt
+eslint-results-*.txt
+jamf-oss-developer-checklist-*.md
