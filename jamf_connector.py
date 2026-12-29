@@ -69,14 +69,20 @@ class JamfConnector(BaseConnector):
         if parameter is not None:
             try:
                 if not float(parameter).is_integer():
-                    return action_result.set_status(phantom.APP_ERROR, VALID_INTEGER_MSG.format(key)), None
+                    return action_result.set_status(
+                        phantom.APP_ERROR, VALID_INTEGER_MSG.format(key)
+                    ), None
 
                 parameter = int(parameter)
             except:
-                return action_result.set_status(phantom.APP_ERROR, VALID_INTEGER_MSG.format(key)), None
+                return action_result.set_status(
+                    phantom.APP_ERROR, VALID_INTEGER_MSG.format(key)
+                ), None
 
             if parameter <= 0:
-                return action_result.set_status(phantom.APP_ERROR, NON_NEGATIVE_INTEGER_MSG.format(key)), None
+                return action_result.set_status(
+                    phantom.APP_ERROR, NON_NEGATIVE_INTEGER_MSG.format(key)
+                ), None
 
         return phantom.APP_SUCCESS, parameter
 
@@ -86,7 +92,8 @@ class JamfConnector(BaseConnector):
 
         return RetVal(
             action_result.set_status(
-                phantom.APP_ERROR, f"Status Code: {response.status_code}. Error: Empty response and no information in the header"
+                phantom.APP_ERROR,
+                f"Status Code: {response.status_code}. Error: Empty response and no information in the header",
             ),
             None,
         )
@@ -122,14 +129,21 @@ class JamfConnector(BaseConnector):
             resp_json = r.json()
         except Exception as e:
             err = self._get_error_message_from_exception(e)
-            return RetVal(action_result.set_status(phantom.APP_ERROR, f"Unable to parse JSON response. Error: {err}"), None)
+            return RetVal(
+                action_result.set_status(
+                    phantom.APP_ERROR, f"Unable to parse JSON response. Error: {err}"
+                ),
+                None,
+            )
 
         # Please specify the status codes here
         if 200 <= r.status_code < 399:
             return RetVal(phantom.APP_SUCCESS, resp_json)
 
         # You should process the error returned in the json
-        message = "Error from server. Status Code: {} Data from server: {}".format(r.status_code, r.text.replace("{", "{{").replace("}", "}}"))
+        message = "Error from server. Status Code: {} Data from server: {}".format(
+            r.status_code, r.text.replace("{", "{{").replace("}", "}}")
+        )
 
         return RetVal(action_result.set_status(phantom.APP_ERROR, message), None)
 
@@ -173,7 +187,9 @@ class JamfConnector(BaseConnector):
         try:
             request_func = getattr(requests, method)
         except AttributeError:
-            return RetVal(action_result.set_status(phantom.APP_ERROR, f"Invalid method: {method}"), resp_json)
+            return RetVal(
+                action_result.set_status(phantom.APP_ERROR, f"Invalid method: {method}"), resp_json
+            )
 
         # Create a URL to connect to
         url = f"{self._base_url}{endpoint}"
@@ -187,7 +203,12 @@ class JamfConnector(BaseConnector):
             )
         except Exception as e:
             err = self._get_error_message_from_exception(e)
-            return RetVal(action_result.set_status(phantom.APP_ERROR, f"Error Connecting to server. Details: {err}"), resp_json)
+            return RetVal(
+                action_result.set_status(
+                    phantom.APP_ERROR, f"Error Connecting to server. Details: {err}"
+                ),
+                resp_json,
+            )
         return self._process_response(r, action_result)
 
     def _handle_test_connectivity(self, param):
@@ -221,7 +242,9 @@ class JamfConnector(BaseConnector):
             return action_result.get_status()
 
         action_result.add_data(response)
-        return action_result.set_status(phantom.APP_SUCCESS, "Successfully retrieved system information")
+        return action_result.set_status(
+            phantom.APP_SUCCESS, "Successfully retrieved system information"
+        )
 
     def _handle_get_user(self, param):
         self.save_progress(f"In action handler for: {self.get_action_identifier()}")
@@ -239,7 +262,9 @@ class JamfConnector(BaseConnector):
 
         action_result.add_data(response)
 
-        return action_result.set_status(phantom.APP_SUCCESS, "Successfully retrieved user information")
+        return action_result.set_status(
+            phantom.APP_SUCCESS, "Successfully retrieved user information"
+        )
 
     def handle_action(self, param):
         ret_val = phantom.APP_SUCCESS
