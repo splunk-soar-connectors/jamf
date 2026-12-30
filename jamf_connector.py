@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 from phantom.action_result import ActionResult
 from phantom.base_connector import BaseConnector
 
-from jamf_consts import *
+import jamf_consts as consts
 from jamf_validation import quote_username
 
 
@@ -45,23 +45,23 @@ class JamfConnector(BaseConnector):
                     error_code = e.args[0]
                     error_msg = e.args[1]
                 elif len(e.args) == 1:
-                    error_code = ERR_CODE_MSG
+                    error_code = consts.ERR_CODE_MSG
                     error_msg = e.args[0]
             else:
-                error_code = ERR_CODE_MSG
-                error_msg = ERR_MSG_UNAVAILABLE
+                error_code = consts.ERR_CODE_MSG
+                error_msg = consts.ERR_MSG_UNAVAILABLE
         except:
-            error_code = ERR_CODE_MSG
-            error_msg = ERR_MSG_UNAVAILABLE
+            error_code = consts.ERR_CODE_MSG
+            error_msg = consts.ERR_MSG_UNAVAILABLE
 
         try:
-            if error_code in ERR_CODE_MSG:
+            if error_code in consts.ERR_CODE_MSG:
                 error_text = f"Error Message: {error_msg}"
             else:
                 error_text = f"Error Code: {error_code}. Error Message: {error_msg}"
         except:
-            self.debug_print(PARSE_ERR_MSG)
-            error_text = PARSE_ERR_MSG
+            self.debug_print(consts.PARSE_ERR_MSG)
+            error_text = consts.PARSE_ERR_MSG
 
         return error_text
 
@@ -70,18 +70,18 @@ class JamfConnector(BaseConnector):
             try:
                 if not float(parameter).is_integer():
                     return action_result.set_status(
-                        phantom.APP_ERROR, VALID_INTEGER_MSG.format(key)
+                        phantom.APP_ERROR, consts.VALID_INTEGER_MSG.format(key)
                     ), None
 
                 parameter = int(parameter)
             except:
                 return action_result.set_status(
-                    phantom.APP_ERROR, VALID_INTEGER_MSG.format(key)
+                    phantom.APP_ERROR, consts.VALID_INTEGER_MSG.format(key)
                 ), None
 
             if parameter <= 0:
                 return action_result.set_status(
-                    phantom.APP_ERROR, NON_NEGATIVE_INTEGER_MSG.format(key)
+                    phantom.APP_ERROR, consts.NON_NEGATIVE_INTEGER_MSG.format(key)
                 ), None
 
         return phantom.APP_SUCCESS, parameter
@@ -232,7 +232,7 @@ class JamfConnector(BaseConnector):
 
         action_result = self.add_action_result(ActionResult(dict(param)))
 
-        ret_val, id = self._validate_integer(action_result, param["id"], ID_KEY)
+        ret_val, id = self._validate_integer(action_result, param["id"], consts.ID_KEY)
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
