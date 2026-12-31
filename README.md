@@ -4,7 +4,7 @@ Publisher: Splunk Community <br>
 Connector Version: 1.0.0 <br>
 Product Vendor: jamf <br>
 Product Name: jamf <br>
-Minimum Product Version: 4.9.39220
+Minimum Product Version: 7.0.0
 
 JAMF is a comprehensive enterprise management software for the Apple platform, simplifying IT management for Mac, iPad, iPhone, and Apple TV
 
