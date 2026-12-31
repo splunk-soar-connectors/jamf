@@ -18,7 +18,7 @@ from jamf_validation import quote_username
 
 class QuoteUsernameTests(unittest.TestCase):
     def test_quotes_path_delimiters(self):
-        self.assertEqual(quote_username("team/user@example.com"), "team%2Fuser%40example.com")
+        assert (quote_username("team/user@example.com")) == ("team%2Fuser%40example.com")
 
     def test_rejects_exact_dot_segments(self):
         for username in (".", ".."):
