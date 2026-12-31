@@ -12,7 +12,7 @@
     "publisher": "Splunk Community",
     "license": "Copyright (c) 2021-2026 Splunk Inc.",
     "app_version": "1.0.0",
-    "utctime_updated": "2026-08-04T00:11:01.601826Z",
+    "utctime_updated": "2026-12-31T04:19:41.644419Z",
     "package_name": "phantom_jamf",
     "main_module": "jamf_connector.py",
     "min_phantom_version": "7.0.0",
